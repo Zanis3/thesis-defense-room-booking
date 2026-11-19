@@ -1,0 +1,33 @@
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        UID: ${LOCAL_UID:-1000}
+        GID: ${LOCAL_GID:-1000}
+
+    ports:
+      - "3000:3000"
+
+    volumes:
+      # Synchronize project source code
+      - .:/app
+
+      # Keep dependencies inside Docker
+      - node_modules:/app/node_modules
+
+      # Keep Next.js build cache inside Docker
+      - next_cache:/app/.next
+
+      # Keep pnpm's package store inside Docker
+      - pnpm_store:/home/node/.local/share/pnpm/store
+
+    environment:
+      WATCHPACK_POLLING: "true"
+
+volumes:
+  node_modules:
+  next_cache:
+  pnpm_store:
