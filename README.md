@@ -1,9 +1,9 @@
 # IV-DCSAD GROUP 2
 
 Members:
-MANZANILLO, Maveric Brycel
-PAGAD, Euvert Zion P.
-TALIGATOS, John Lenard M.
+- MANZANILLO, Maveric Brycel
+- PAGAD, Euvert Zion P.
+- TALIGATOS, John Lenard M.
 
 # CASE STUDY DESCRIPTION
 
