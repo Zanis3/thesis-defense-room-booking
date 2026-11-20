@@ -6,6 +6,9 @@ import { Search } from "lucide-react";
 import Swal from "sweetalert2";
 import "sweetalert2/dist/sweetalert2.min.css";
 
+//api
+import { getRooms } from "@/lib/api";
+
 interface Panelist {
 	name: string;
 	role: string;
@@ -35,8 +38,6 @@ const timeSlots = [
 	"2:00 PM – 3:00 PM",
 	"3:00 PM – 4:00 PM",
 ];
-
-const rooms = ["Thesis Room A", "Thesis Room B", "Conference Room C"];
 
 const panelists: Panelist[] = [
 	{ name: "Dr. Maria Santos", role: "Research Adviser", initials: "MS" },
@@ -172,8 +173,27 @@ export default function UserDashboardPage() {
 	const [viewingReservation, setViewingReservation] = useState<Reservation | null>(null);
 
 	//time validation
-	const now = new Date();
-	const today = getLocalDateString(now);
+	const [today, setToday] = useState("");
+
+	useEffect(() => {
+		setToday(getLocalDateString(new Date()));
+	}, []);
+
+	// get rooms
+	const [rooms, setRooms] = useState<any[]>([]);
+
+	useEffect(() => {
+		async function loadRooms() {
+			try {
+				const data = await getRooms();
+				setRooms(data.rooms);
+			} catch (error) {
+				console.error("Failed to load rooms:", error);
+			}
+		}
+
+		loadRooms();
+	}, []);
 
 	// Open create modal if URL hash is #new-request
 	useEffect(() => {
@@ -213,6 +233,10 @@ export default function UserDashboardPage() {
 		setFormErrors({});
 		setActiveNav("new-request");
 		setIsFormModalOpen(true);
+
+		// date
+		const currentDate = getLocalDateString(new Date());
+		setToday(currentDate);
 	}
 
 	function openEditModal(reservation: Reservation) {
@@ -1080,8 +1104,8 @@ export default function UserDashboardPage() {
 												Select a room
 											</option>
 											{rooms.map((room) => (
-												<option key={room} value={room}>
-													{room}
+												<option key={room["room-id"]} value={room["room-id"]}>
+													{room["room-name"]}
 												</option>
 											))}
 										</select>
