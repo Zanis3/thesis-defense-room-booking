@@ -11,9 +11,11 @@ export async function getRooms() {
   return response.json();
 }
 
-// schedule - wala pa to
+// schedule
 export async function getSchedule() {
-  const response = await fetch(`${API_URL}/schedule`);
+  const response = await fetch(`${API_URL}/schedule`, {
+    credentials: "include",
+  });
 
   if (!response.ok) {
     throw new Error("Failed to retrieve schedule");
@@ -96,6 +98,243 @@ export async function logoutAccount() {
 
   if (!response.ok) {
     throw new Error(result.message || "Logout failed.");
+  }
+
+  return result;
+}
+
+// admin: get users
+export async function getUsers() {
+  const response = await fetch(`${API_URL}/users`, {
+    credentials: "include",
+  });
+
+  if (!response.ok) {
+    throw new Error("Failed to retrieve user accounts");
+  }
+
+  return response.json();
+}
+
+// admin: update user role
+export async function updateUserRole(userId: string, role: string) {
+  const response = await fetch(`${API_URL}/users/${userId}/role`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    credentials: "include",
+    body: JSON.stringify({ role }),
+  });
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || "Failed to update user role");
+  }
+
+  return result;
+}
+
+// admin: create room
+export async function createRoom(data: any) {
+  const response = await fetch(`${API_URL}/rooms`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    credentials: "include",
+    body: JSON.stringify(data),
+  });
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || "Failed to create room");
+  }
+
+  return result;
+}
+
+// admin: update room
+export async function updateRoom(roomId: string, data: any) {
+  const response = await fetch(`${API_URL}/rooms/${roomId}`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    credentials: "include",
+    body: JSON.stringify(data),
+  });
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || "Failed to update room");
+  }
+
+  return result;
+}
+
+// secretary: get all reservations
+export async function getReservations() {
+  const response = await fetch(`${API_URL}/reservations`, {
+    credentials: "include",
+  });
+
+  if (!response.ok) {
+    throw new Error("Failed to retrieve reservations");
+  }
+
+  return response.json();
+}
+
+// secretary: approve reservation
+export async function approveReservation(reservationId: string, remarks?: string) {
+  const response = await fetch(`${API_URL}/reservations/${reservationId}/approve`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    credentials: "include",
+    body: JSON.stringify({ remarks }),
+  });
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || "Failed to approve reservation");
+  }
+
+  return result;
+}
+
+// secretary: reject reservation
+export async function rejectReservation(reservationId: string, remarks?: string) {
+  const response = await fetch(`${API_URL}/reservations/${reservationId}/reject`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    credentials: "include",
+    body: JSON.stringify({ remarks }),
+  });
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || "Failed to reject reservation");
+  }
+
+  return result;
+}
+
+// secretary: reschedule reservation
+export async function rescheduleReservation(
+  reservationId: string,
+  data: { room: string; date: string; timeSlot: string; remarks?: string }
+) {
+  const response = await fetch(`${API_URL}/reservations/${reservationId}/reschedule`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    credentials: "include",
+    body: JSON.stringify(data),
+  });
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || "Failed to reschedule reservation");
+  }
+
+  return result;
+}
+
+// admin: create secretary or panel member account with temporary password
+export async function createAccountByAdmin(data: {
+  firstName: string;
+  lastName: string;
+  email: string;
+  role: "SECRETARY" | "PANEL_MEMBER";
+  tempPassword?: string;
+}) {
+  const response = await fetch(`${API_URL}/admin/accounts`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    credentials: "include",
+    body: JSON.stringify(data),
+  });
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || "Failed to create account");
+  }
+
+  return result;
+}
+
+// admin: reset password for a user (generates new temporary password)
+export async function resetUserPasswordByAdmin(userId: string) {
+  const response = await fetch(`${API_URL}/admin/accounts/${userId}/reset-password`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    credentials: "include",
+  });
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || "Failed to reset password");
+  }
+
+  return result;
+}
+
+// admin: deactivate or activate an account
+export async function setAccountStatusByAdmin(userId: string, status: "Active" | "Deactivated") {
+  const response = await fetch(`${API_URL}/admin/accounts/${userId}/status`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    credentials: "include",
+    body: JSON.stringify({ status }),
+  });
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || "Failed to update account status");
+  }
+
+  return result;
+}
+
+// user / auth: change password (self-service or forced password change)
+export async function changePassword(data: {
+  currentPassword?: string;
+  newPassword: string;
+}) {
+  const response = await fetch(`${API_URL}/change-password`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    credentials: "include",
+    body: JSON.stringify(data),
+  });
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || "Failed to change password");
   }
 
   return result;

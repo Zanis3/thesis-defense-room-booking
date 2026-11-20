@@ -1,14 +1,25 @@
 "use client";
 
 import { useState } from "react";
-import { loginAccount } from "@/lib/api";
+import { loginAccount, getCurrentAccount, changePassword } from "@/lib/api";
 import { useRouter } from "next/navigation";
+import { KeyRound, ShieldAlert, CheckCircle2 } from "lucide-react";
+import Swal from "sweetalert2";
+import "sweetalert2/dist/sweetalert2.min.css";
 
 export default function Home() {
-
   const router = useRouter();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  // Force Password Change state (ADM-13)
+  const [mustChangePasswordModal, setMustChangePasswordModal] = useState(false);
+  const [pendingUserSession, setPendingUserSession] = useState<{ email: string; role: string } | null>(null);
+  const [currentPasswordInput, setCurrentPasswordInput] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [passwordChangeError, setPasswordChangeError] = useState("");
+  const [changingPassword, setChangingPassword] = useState(false);
 
   async function handleLogin(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -28,14 +39,94 @@ export default function Home() {
         password,
       });
 
-      router.push("/user-dashboard");
+      let role = result?.account?.role || result?.user?.role;
+      let mustChange = result?.mustChangePassword || result?.account?.mustChangePassword || result?.user?.mustChangePassword;
 
+      if (!role) {
+        try {
+          const me = await getCurrentAccount();
+          role = me?.account?.role;
+          if (mustChange === undefined && me?.account?.mustChangePassword) {
+            mustChange = me.account.mustChangePassword;
+          }
+        } catch {
+          // fallback if session endpoint has slight latency
+        }
+      }
+
+      // Check if temporary password requires mandatory change before dashboard access (ADM-13)
+      if (mustChange) {
+        setPendingUserSession({
+          email,
+          role: role || "PANEL_MEMBER",
+        });
+        setCurrentPasswordInput(password);
+        setMustChangePasswordModal(true);
+        return;
+      }
+
+      routeToDashboard(role);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Something went wrong."
       );
     } finally {
       setLoading(false);
+    }
+  }
+
+  function routeToDashboard(role?: string) {
+    if (role === "PANEL_MEMBER") {
+      router.push("/panel-dashboard");
+    } else if (role === "ADMIN") {
+      router.push("/admin-dashboard");
+    } else if (role === "SECRETARY") {
+      router.push("/secretary-dashboard");
+    } else {
+      router.push("/user-dashboard");
+    }
+  }
+
+  // Handle Force Password Change Submission (ADM-13)
+  async function handleForcePasswordChange(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setPasswordChangeError("");
+
+    if (newPassword.length < 8) {
+      setPasswordChangeError("New password must be at least 8 characters long.");
+      return;
+    }
+
+    if (newPassword !== confirmNewPassword) {
+      setPasswordChangeError("New passwords do not match.");
+      return;
+    }
+
+    try {
+      setChangingPassword(true);
+
+      await changePassword({
+        currentPassword: currentPasswordInput,
+        newPassword,
+      });
+
+      setMustChangePasswordModal(false);
+
+      await Swal.fire({
+        icon: "success",
+        title: "Password Set Successfully!",
+        text: "Your personal password has been saved. Redirecting to your dashboard...",
+        timer: 2000,
+        showConfirmButton: false,
+      });
+
+      routeToDashboard(pendingUserSession?.role);
+    } catch (err) {
+      setPasswordChangeError(
+        err instanceof Error ? err.message : "Failed to update password. Please try again."
+      );
+    } finally {
+      setChangingPassword(false);
     }
   }
 
@@ -138,6 +229,83 @@ export default function Home() {
 
         </section>
       </main>
+
+      {/* ========================================================= */}
+      {/* FORCE PASSWORD CHANGE INTERCEPT MODAL (ADM-13)            */}
+      {/* ========================================================= */}
+      {mustChangePasswordModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-zinc-950/70 p-4 backdrop-blur-sm sm:p-6"
+        >
+          <div className="relative w-full max-w-md rounded-3xl border border-zinc-200 bg-white p-6 shadow-2xl dark:border-white/10 dark:bg-zinc-900">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
+                <KeyRound className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-lg font-bold">Password Change Required</h3>
+                <p className="text-xs text-zinc-500">First-time login security verification</p>
+              </div>
+            </div>
+
+            <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+              <p className="font-semibold flex items-center gap-1.5">
+                <ShieldAlert className="h-4 w-4" />
+                <span>Temporary Password Detected</span>
+              </p>
+              <p className="mt-1 leading-4 text-amber-800/90 dark:text-amber-300/90">
+                You logged in with a temporary password provided by your system administrator. You must set a new personal password before you can access your dashboard.
+              </p>
+            </div>
+
+            <form onSubmit={handleForcePasswordChange} className="mt-4 space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                  New Password (minimum 8 characters) <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Enter new personal password"
+                  className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50/50 px-3 text-xs sm:text-sm outline-none focus:border-indigo-600 focus:bg-white dark:border-white/10 dark:bg-zinc-800/50 dark:focus:border-indigo-400"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
+                  Confirm New Password <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={confirmNewPassword}
+                  onChange={(e) => setConfirmNewPassword(e.target.value)}
+                  placeholder="Re-enter your new password"
+                  className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50/50 px-3 text-xs sm:text-sm outline-none focus:border-indigo-600 focus:bg-white dark:border-white/10 dark:bg-zinc-800/50 dark:focus:border-indigo-400"
+                />
+              </div>
+
+              {passwordChangeError && (
+                <p className="text-xs text-red-500" role="alert">
+                  {passwordChangeError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={changingPassword}
+                className="mt-2 h-11 w-full rounded-xl bg-indigo-600 text-xs sm:text-sm font-semibold text-white shadow-xs transition hover:bg-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/25 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {changingPassword ? "Setting New Password..." : "Set Password & Enter Dashboard"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -184,6 +184,18 @@ export default function UserDashboardPage() {
 		try {
 			const result = await getCurrentAccount();
 			setAccount(result.account);
+			if (result.account?.role === "PANEL_MEMBER") {
+				router.replace("/panel-dashboard");
+				return;
+			}
+			if (result.account?.role === "ADMIN") {
+				router.replace("/admin-dashboard");
+				return;
+			}
+			if (result.account?.role === "SECRETARY") {
+				router.replace("/secretary-dashboard");
+				return;
+			}
 		} catch (error) {
 			router.replace("/");
 		} finally {
