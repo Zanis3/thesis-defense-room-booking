@@ -1,4 +1,44 @@
+"use client";
+
+import { useState } from "react";
+import { loginAccount } from "@/lib/api";
+import { useRouter } from "next/navigation";
+
 export default function Home() {
+
+  const router = useRouter();
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  async function handleLogin(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+
+    const email = String(formData.get("email") || "").trim().toLowerCase();
+    const password = String(formData.get("password") || "");
+
+    try {
+      setLoading(true);
+
+      const result = await loginAccount({
+        email,
+        password,
+      });
+
+      router.push("/user-dashboard");
+
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Something went wrong."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
     <div className="min-h-screen bg-zinc-50 font-sans text-zinc-900 dark:bg-[#0a0a0a] dark:text-zinc-100">
       <main id="home" className="grid min-h-screen w-full grid-cols-1 lg:grid-cols-2">
@@ -56,20 +96,34 @@ export default function Home() {
         </section>
 
         <section className="flex min-h-screen items-center justify-center px-6 py-12 sm:px-10 lg:px-16">
-          <form id="login" className="w-full max-w-xl rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-zinc-900 sm:p-7">
+          <form id="login" className="w-full max-w-xl rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-zinc-900 sm:p-7" onSubmit={handleLogin}>
             <div className="mb-6">
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-indigo-600 dark:text-indigo-400">Welcome back</p>
               <h2 className="mt-2 text-2xl font-semibold tracking-tight">Sign in</h2>
               <p className="mt-1.5 text-sm text-zinc-500 dark:text-zinc-400">Access your room requests and schedule.</p>
             </div>
             <label htmlFor="login-email" className="mb-1.5 block text-sm font-medium">Email address</label>
-            <input id="login-email" name="email" type="email" autoComplete="email" placeholder="you@university.edu" className="mb-4 h-11 w-full rounded-lg border border-zinc-200 bg-white px-3.5 text-sm outline-none transition placeholder:text-zinc-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 dark:border-white/10 dark:bg-zinc-950 dark:focus:border-indigo-400" />
+            <input id="login-email" name="email" type="email" autoComplete="email" placeholder="you@umak.edu.ph" className="mb-4 h-11 w-full rounded-lg border border-zinc-200 bg-white px-3.5 text-sm outline-none transition placeholder:text-zinc-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 dark:border-white/10 dark:bg-zinc-950 dark:focus:border-indigo-400" required />
             <div className="mb-1.5 flex items-center justify-between">
               <label htmlFor="login-password" className="text-sm font-medium">Password</label>
               <a href="#login" className="text-xs font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400">Forgot password?</a>
             </div>
-            <input id="login-password" name="password" type="password" autoComplete="current-password" placeholder="Enter your password" className="h-11 w-full rounded-lg border border-zinc-200 bg-white px-3.5 text-sm outline-none transition placeholder:text-zinc-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 dark:border-white/10 dark:bg-zinc-950 dark:focus:border-indigo-400" />
-            <button type="submit" className="mt-5 h-11 w-full rounded-lg bg-indigo-600 text-sm font-semibold text-white transition hover:bg-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/25">Sign in to your account</button>
+            <input id="login-password" name="password" type="password" autoComplete="current-password" placeholder="Enter your password" className="h-11 w-full rounded-lg border border-zinc-200 bg-white px-3.5 text-sm outline-none transition placeholder:text-zinc-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 dark:border-white/10 dark:bg-zinc-950 dark:focus:border-indigo-400" required />
+
+            {/* error message */}
+            {error && (
+              <p className="mt-3 text-sm text-red-600" role="alert">
+                {error}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="mt-5 h-11 w-full rounded-lg bg-indigo-600 text-sm font-semibold text-white transition hover:bg-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/25 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {loading ? "Signing in..." : "Sign in to your account"}
+            </button>
             <p className="mt-4 text-center text-xs text-zinc-500 dark:text-zinc-400">Use your university account to continue.</p>
             <p className="mt-3 text-center text-sm text-zinc-500 dark:text-zinc-400">
               Don&apos;t have an account?{" "}

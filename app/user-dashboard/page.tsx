@@ -7,6 +7,9 @@ import Swal from "sweetalert2";
 import "sweetalert2/dist/sweetalert2.min.css";
 
 //api
+import { getCurrentAccount } from "@/lib/api";
+import { logoutAccount } from "@/lib/api";
+
 import { getRooms } from "@/lib/api";
 
 interface Panelist {
@@ -171,6 +174,25 @@ export default function UserDashboardPage() {
 
 	// Modal State for View Details
 	const [viewingReservation, setViewingReservation] = useState<Reservation | null>(null);
+
+	// session
+	const [account, setAccount] = useState<any>(null);
+	const [checkingAuth, setCheckingAuth] = useState(true);
+
+	useEffect(() => {
+		async function checkAuthentication() {
+		try {
+			const result = await getCurrentAccount();
+			setAccount(result.account);
+		} catch (error) {
+			router.replace("/");
+		} finally {
+			setCheckingAuth(false);
+		}
+		}
+
+		checkAuthentication();
+	}, [router]);
 
 	//time validation
 	const [today, setToday] = useState("");
@@ -429,8 +451,9 @@ export default function UserDashboardPage() {
 		});
 	}
 
-	function handleLogout() {
-		Swal.fire({
+	
+	async function handleLogout() {
+		const result = await Swal.fire({
 			title: "Log out?",
 			text: "Are you sure you want to log out?",
 			icon: "warning",
@@ -440,11 +463,22 @@ export default function UserDashboardPage() {
 			confirmButtonColor: "#4f46e5",
 			cancelButtonColor: "#64748b",
 			reverseButtons: true,
-		}).then((result) => {
-			if (result.isConfirmed) {
-				router.push("/");
-			}
 		});
+
+		if (result.isConfirmed) {
+			try {
+			await logoutAccount();
+			setAccount(null);
+			router.replace("/");
+			} catch (error) {
+			Swal.fire({
+				title: "Logout failed",
+				text: "Unable to end your session. Please try again.",
+				icon: "error",
+				confirmButtonColor: "#4f46e5",
+			});
+			}
+		}
 	}
 
 	const pendingCount = reservations.filter((r) => r.status === "Pending").length;
@@ -463,6 +497,20 @@ export default function UserDashboardPage() {
 		return true;
 	});
 
+	// check auth
+	if (checkingAuth) {
+		return (
+		<div className="flex min-h-screen items-center justify-center">
+			<p className="text-sm text-zinc-500">
+			Checking your session...
+			</p>
+		</div>
+		);
+	}
+
+	if (!account) {
+		return null;
+	}
 	return (
 		<main className="min-h-screen bg-zinc-50 text-zinc-900 dark:bg-[#0a0a0a] dark:text-zinc-100">
 			<div className="flex min-h-screen">
@@ -524,11 +572,18 @@ export default function UserDashboardPage() {
 					<div className="mt-6 border-t border-white/15 pt-5">
 						<div className="flex items-center gap-3">
 							<div className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-xs font-semibold text-white">
-								JL
+								{account.firstName?.charAt(0)}
+								{account.lastName?.charAt(0)}
 							</div>
 							<div>
-								<p className="text-sm font-medium">Jordan Lee</p>
-								<p className="text-xs text-indigo-100/75">Thesis group leader</p>
+								<p className="text-sm font-medium">
+									{account.firstName} {account.lastName}
+								</p>
+								<p className="text-xs text-indigo-100/75">
+									{account.role === "GROUP_LEADER"
+									? "Thesis Group Leader"
+									: account.role}
+								</p>
 							</div>
 						</div>
 						<button
@@ -563,10 +618,11 @@ export default function UserDashboardPage() {
 						<details className="group relative">
 							<summary className="flex cursor-pointer list-none items-center gap-2 rounded-full border border-zinc-200 bg-white p-1 pr-2 outline-none transition hover:border-indigo-200 dark:border-white/10 dark:bg-zinc-900 lg:border-0 lg:bg-transparent lg:p-0">
 								<div className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-600 text-xs font-semibold text-white">
-									JL
+									{account.firstName?.charAt(0)}
+									{account.lastName?.charAt(0)}
 								</div>
 								<div className="hidden leading-tight sm:block">
-									<p className="text-xs font-semibold text-zinc-800 dark:text-zinc-100">Jordan Lee</p>
+									<p className="text-xs font-semibold text-zinc-800 dark:text-zinc-100">{account.firstName} {account.lastName}</p>
 									<p className="text-[10px] text-zinc-500 dark:text-zinc-400">Group Leader</p>
 								</div>
 								<span className="hidden px-1 text-xs text-zinc-400 transition group-open:rotate-180 sm:block">
@@ -575,8 +631,8 @@ export default function UserDashboardPage() {
 							</summary>
 							<div className="absolute right-0 z-20 mt-2 w-56 rounded-xl border border-zinc-200 bg-white p-2 shadow-lg dark:border-white/10 dark:bg-zinc-900">
 								<div className="mb-1 border-b border-zinc-100 px-3 py-2 dark:border-white/10">
-									<p className="text-sm font-semibold">Jordan Lee</p>
-									<p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">jordan.lee@example.com</p>
+									<p className="text-sm font-semibold">{account.firstName} {account.lastName}</p>
+									<p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{account.email}</p>
 								</div>
 								<button
 									type="button"
@@ -602,7 +658,7 @@ export default function UserDashboardPage() {
 								<p className="mb-2 text-sm font-medium text-indigo-600 dark:text-indigo-400">
 									LAST MONTH OF THE SEMESTER
 								</p>
-								<h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Good morning, Jordan!</h1>
+								<h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Good morning, {account.firstName}</h1>
 								<p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
 									Manage your defense room reservations and view pending approval status.
 								</p>

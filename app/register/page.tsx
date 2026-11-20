@@ -1,6 +1,62 @@
+"use client";
+
+import { useState } from "react";
+import { registerAccount } from "@/lib/api";
 import Link from "next/link";
 
 export default function Home() {
+
+
+const [message, setMessage] = useState("");
+const [error, setError] = useState("");
+const [loading, setLoading] = useState(false);
+
+async function handleRegister(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    setMessage("");
+    setError("");
+
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+
+    const lastName = String(formData.get("lastName") || "").trim();
+    const firstName = String(formData.get("firstName") || "").trim();
+    const email = String(formData.get("email") || "").trim().toLowerCase();
+    const password = String(formData.get("password") || "");
+    const confirmPassword = String(formData.get("confirmPassword") || "");
+
+    if (password !== confirmPassword) {
+        setError("Passwords do not match.");
+        return;
+    }
+
+    if (!email.endsWith("@umak.edu.ph")) {
+        setError("Please use your @umak.edu.ph email address.");
+        return;
+    }
+
+    try {
+        setLoading(true);
+
+        const result = await registerAccount({
+            firstName,
+            lastName,
+            email,
+            password,
+        });
+
+        setMessage(result.message);
+        form.reset();
+    } catch (err) {
+        setError(
+            err instanceof Error ? err.message : "Something went wrong."
+        );
+    } finally {
+        setLoading(false);
+    }
+}
+
     return (
         <div className="min-h-screen bg-zinc-50 font-sans text-zinc-900 dark:bg-[#0a0a0a] dark:text-zinc-100">
             <main id="home" className="grid min-h-screen w-full grid-cols-1 lg:grid-cols-2">
@@ -58,7 +114,7 @@ export default function Home() {
                 </section>
 
                 <section className="flex min-h-screen items-center justify-center px-6 py-12 sm:px-10 lg:px-16">
-                    <form id="register" className="w-full max-w-xl rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-zinc-900 sm:p-7">
+                    <form id="register" className="w-full max-w-xl rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-white/10 dark:bg-zinc-900 sm:p-7" onSubmit={handleRegister}>
                         <div className="mb-6">
                             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-indigo-600 dark:text-indigo-400">Create an account</p>
                             <h2 className="mt-2 text-2xl font-semibold tracking-tight">Register</h2>
@@ -82,7 +138,27 @@ export default function Home() {
                         <input id="register-password" name="password" type="password" autoComplete="new-password" placeholder="Create a password" className="mb-4 h-11 w-full rounded-lg border border-zinc-200 bg-white px-3.5 text-sm outline-none transition placeholder:text-zinc-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 dark:border-white/10 dark:bg-zinc-950 dark:focus:border-indigo-400" />
                         <label htmlFor="register-confirm-password" className="mb-1.5 block text-sm font-medium">Confirm password</label>
                         <input id="register-confirm-password" name="confirmPassword" type="password" autoComplete="new-password" placeholder="Re-enter your password" className="h-11 w-full rounded-lg border border-zinc-200 bg-white px-3.5 text-sm outline-none transition placeholder:text-zinc-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 dark:border-white/10 dark:bg-zinc-950 dark:focus:border-indigo-400" />
-                        <button type="submit" className="mt-5 h-11 w-full rounded-lg bg-indigo-600 text-sm font-semibold text-white transition hover:bg-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/25">Register your account</button>
+
+                        {/* error message */}
+                        {error && (
+                            <p className="mt-3 text-sm text-red-500">
+                                {error}
+                            </p>
+                        )}
+
+                        {message && (
+                            <p className="mt-3 text-sm text-green-600">
+                                {message}
+                            </p>
+                        )}
+
+                        <button
+                            type="submit"
+                            disabled={loading}
+                            className="mt-5 h-11 w-full rounded-lg bg-indigo-600 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            {loading ? "Creating account..." : "Register your account"}
+                        </button>
                         <p className="mt-4 text-center text-xs text-zinc-500 dark:text-zinc-400">Use your university account to continue.</p>
                         <p className="mt-3 text-center text-sm text-zinc-500 dark:text-zinc-400">
                             Already have an account?{" "}
