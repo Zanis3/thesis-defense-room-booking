@@ -102,6 +102,47 @@ function formatDate(dateStr: string) {
 	}
 }
 
+function getLocalDateString(date = new Date()): string {
+	const year = date.getFullYear();
+	const month = String(date.getMonth() + 1).padStart(2, "0");
+	const day = String(date.getDate()).padStart(2, "0");
+	return `${year}-${month}-${day}`;
+}
+
+function parseSlotStartMinutes(slot: string): number | null {
+	// Matches strings like "9:00 AM – 10:00 AM" or "1:00 PM - 2:00 PM"
+	const match = slot.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)/i);
+	if (!match) return null;
+
+	let hours = Number(match[1]);
+	const minutes = Number(match[2]);
+	const period = match[3].toUpperCase();
+
+	if (period === "AM" && hours === 12) hours = 0;
+	if (period === "PM" && hours !== 12) hours += 12;
+
+	return hours * 60 + minutes;
+}
+
+function isSlotInPastForDate(slot: string, selectedDate: string, now = new Date()): boolean {
+	if (!selectedDate) return false;
+	const today = getLocalDateString(now);
+	if (selectedDate !== today) return false;
+
+	const startMinutes = parseSlotStartMinutes(slot);
+	if (startMinutes === null) return false;
+
+	const currentMinutes = now.getHours() * 60 + now.getMinutes();
+	return startMinutes <= currentMinutes;
+}
+
+function getFirstAvailableTimeSlot(selectedDate: string, now = new Date()): string {
+	return (
+		timeSlots.find((slot) => !isSlotInPastForDate(slot, selectedDate, now)) ??
+		timeSlots[timeSlots.length - 1]
+	);
+}
+
 export default function UserDashboardPage() {
 	const router = useRouter();
 	const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -129,6 +170,10 @@ export default function UserDashboardPage() {
 
 	// Modal State for View Details
 	const [viewingReservation, setViewingReservation] = useState<Reservation | null>(null);
+
+	//time validation
+	const now = new Date();
+	const today = getLocalDateString(now);
 
 	// Open create modal if URL hash is #new-request
 	useEffect(() => {
@@ -948,7 +993,7 @@ export default function UserDashboardPage() {
 									<label className="block text-sm font-medium text-zinc-700 dark:text-zinc-200">
 										Group number <span className="text-red-500">*</span>
 										<input
-											type="text"
+											type="number"
 											value={formGroupNumber}
 											onChange={(e) => {
 												setFormGroupNumber(e.target.value);
@@ -956,6 +1001,8 @@ export default function UserDashboardPage() {
 											}}
 											placeholder="e.g. Group 1"
 											className="mt-1.5 block w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm text-zinc-800 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-200"
+											min="1"
+											max="12"
 										/>
 										{formErrors.groupNumber && <span className="mt-1 block text-xs text-red-500">{formErrors.groupNumber}</span>}
 									</label>
@@ -993,10 +1040,16 @@ export default function UserDashboardPage() {
 										Defense date <span className="text-red-500">*</span>
 										<input
 											type="date"
+											min={today}
 											value={formDate}
 											onChange={(e) => {
-												setFormDate(e.target.value);
+												const nextDate = e.target.value;
+												setFormDate(nextDate);
 												if (formErrors.date) setFormErrors((prev) => ({ ...prev, date: "" }));
+
+												if (nextDate === today && isSlotInPastForDate(formTimeSlot, nextDate)) {
+													setFormTimeSlot(getFirstAvailableTimeSlot(nextDate));
+												}
 											}}
 											className={`mt-1.5 block w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm text-zinc-800 outline-none transition focus:ring-2 dark:bg-zinc-950 dark:text-zinc-200 ${
 												formErrors.date
@@ -1047,15 +1100,22 @@ export default function UserDashboardPage() {
 								</div>
 								<select
 									value={formTimeSlot}
-									onChange={(e) => setFormTimeSlot(e.target.value)}
+									onChange={(e) => {
+										setFormTimeSlot(e.target.value);
+										if (formErrors.timeSlot) setFormErrors((prev) => ({ ...prev, timeSlot: "" }));
+									}}
 									className="block w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm font-medium text-zinc-800 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-200"
 								>
-									{timeSlots.map((slot) => (
-										<option key={slot} value={slot}>
-											{slot}
-										</option>
-									))}
+									{timeSlots.map((slot) => {
+										const disabled = isSlotInPastForDate(slot, formDate);
+										return (
+											<option key={slot} value={slot} disabled={disabled}>
+												{slot} {disabled ? "(Past)" : ""}
+											</option>
+										);
+									})}
 								</select>
+								{formErrors.timeSlot && <p className="mt-1 text-xs text-red-500">{formErrors.timeSlot}</p>}
 							</div>
 
 							{/* Panel Members Selection */}
