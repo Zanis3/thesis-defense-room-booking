@@ -1,3 +1,5 @@
+import { UserRole } from "@/app/admin-dashboard/page"
+
 const API_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
 
 // rooms
@@ -102,6 +104,57 @@ export async function logoutAccount() {
 
   return result;
 }
+
+// fetch stats admin
+export interface AdminDashboardData {
+  message: string;
+  stats: {
+    totalUsers: number;
+    activeUsers: number;
+    deactivatedUsers: number;
+    groupLeaders: number;
+    panelMembers: number;
+    secretaries: number;
+    admins: number;
+  };
+  accounts: {
+    id: string;
+    firstName: string;
+    lastName: string;
+    email: string;
+    role: UserRole;
+    status: "Active" | "Deactivated";
+    mustChangePassword: boolean;
+    createdAt: string;
+    lastActive: string;
+  }[];
+}
+
+// admin: fetch acounts
+export async function getAdminAccounts(): Promise<AdminDashboardData> {
+    const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_BASE_URL}/admin/accounts`,
+        {
+            method: "GET",
+            credentials: "include",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            cache: "no-store"
+        }
+    );
+
+    const result = await response.json();
+
+    if (!response.ok) {
+        throw new Error(
+            result.message || "Failed to retrieve admin dashboard data."
+        );
+    }
+
+    return result;
+}
+
 
 // admin: get users
 export async function getUsers() {

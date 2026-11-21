@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, type SyntheticEvent } from "react";
+import { useState, useEffect, useMemo, useCallback, type SyntheticEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
 	Search,
@@ -45,17 +45,17 @@ import Swal from "sweetalert2";
 import "sweetalert2/dist/sweetalert2.min.css";
 
 import {
-	getCurrentAccount,
-	logoutAccount,
-	getRooms,
-	getUsers,
-	updateUserRole,
-	createRoom as apiCreateRoom,
-	updateRoom as apiUpdateRoom,
-	createAccountByAdmin,
-	resetUserPasswordByAdmin,
-	setAccountStatusByAdmin,
-	changePassword as apiChangePassword,
+  getCurrentAccount,
+  logoutAccount,
+  getRooms,
+  updateUserRole,
+  createRoom as apiCreateRoom,
+  updateRoom as apiUpdateRoom,
+  createAccountByAdmin,
+  resetUserPasswordByAdmin,
+  setAccountStatusByAdmin,
+  changePassword as apiChangePassword,
+  getAdminAccounts,
 } from "@/lib/api";
 
 export type UserRole = "GROUP_LEADER" | "SECRETARY" | "PANEL_MEMBER" | "ADMIN";
@@ -96,164 +96,23 @@ export interface AuditLogItem {
 }
 
 function generateSecureTempPassword(): string {
-	const prefixes = ["Umak", "Defense", "Portal", "Secure", "Academic"];
-	const specials = ["!", "@", "#", "$", "%", "&", "*"];
-	const randomPrefix = prefixes[Math.floor(Math.random() * prefixes.length)];
-	const randomSpecial = specials[Math.floor(Math.random() * specials.length)];
-	const randomDigits = Math.floor(1000 + Math.random() * 9000);
-	const randomSuffix = Math.random().toString(36).substring(2, 5).toUpperCase();
-	return `${randomPrefix}${randomSpecial}${randomDigits}${randomSuffix}`;
+    const prefixes = ["Umak", "Defense", "Portal", "Secure", "Academic"];
+    const specials = ["!", "@", "#", "$", "%", "&", "*"];
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+    const randomIndex = (max: number) => {
+        const values = new Uint32Array(1);
+        crypto.getRandomValues(values);
+        return values[0] % max;
+    };
+
+    const randomSuffix = Array.from(
+        { length: 8 },
+        () => chars[randomIndex(chars.length)]
+    ).join("");
+
+    return `${prefixes[randomIndex(prefixes.length)]}${specials[randomIndex(specials.length)]}${randomSuffix}`;
 }
-
-const defaultUserAccounts: UserAccount[] = [
-	{
-		id: "USR-101",
-		firstName: "System",
-		lastName: "Administrator",
-		email: "admin@umak.edu.ph",
-		role: "ADMIN",
-		status: "Active",
-		mustChangePassword: false,
-		createdAt: "Oct 15, 2026",
-		lastActive: "Active now",
-	},
-	{
-		id: "USR-102",
-		firstName: "Sarah",
-		lastName: "Jenkins",
-		email: "secretary@umak.edu.ph",
-		role: "SECRETARY",
-		status: "Active",
-		mustChangePassword: false,
-		createdAt: "Oct 20, 2026",
-		lastActive: "Today, 10:15 AM",
-	},
-	{
-		id: "USR-103",
-		firstName: "Prof. Daniel",
-		lastName: "Reyes",
-		email: "dreyes@umak.edu.ph",
-		role: "PANEL_MEMBER",
-		status: "Active",
-		mustChangePassword: false,
-		createdAt: "Oct 22, 2026",
-		lastActive: "Yesterday",
-	},
-	{
-		id: "USR-104",
-		firstName: "Dr. Maria",
-		lastName: "Santos",
-		email: "msantos@umak.edu.ph",
-		role: "PANEL_MEMBER",
-		status: "Active",
-		mustChangePassword: false,
-		createdAt: "Oct 22, 2026",
-		lastActive: "Nov 18, 2026",
-	},
-	{
-		id: "USR-105",
-		firstName: "Dr. Elaine",
-		lastName: "Cruz",
-		email: "ecruz@umak.edu.ph",
-		role: "PANEL_MEMBER",
-		status: "Active",
-		mustChangePassword: false,
-		createdAt: "Oct 24, 2026",
-		lastActive: "Nov 15, 2026",
-	},
-	{
-		id: "USR-106",
-		firstName: "Prof. James",
-		lastName: "Lim",
-		email: "jlim@umak.edu.ph",
-		role: "PANEL_MEMBER",
-		status: "Active",
-		mustChangePassword: true,
-		tempPassword: "Portal@2026!7x",
-		createdAt: "Nov 19, 2026",
-		lastActive: "Never logged in",
-	},
-	{
-		id: "USR-107",
-		firstName: "John Patrick",
-		lastName: "Santos",
-		email: "jpsantos@umak.edu.ph",
-		role: "GROUP_LEADER",
-		status: "Active",
-		mustChangePassword: false,
-		createdAt: "Nov 01, 2026",
-		lastActive: "Nov 20, 2026",
-	},
-	{
-		id: "USR-108",
-		firstName: "Marcus Daniel",
-		lastName: "Bautista",
-		email: "mdbautista@umak.edu.ph",
-		role: "GROUP_LEADER",
-		status: "Active",
-		mustChangePassword: false,
-		createdAt: "Nov 03, 2026",
-		lastActive: "Nov 19, 2026",
-	},
-	{
-		id: "USR-109",
-		firstName: "Sofia Beatrice",
-		lastName: "Lim",
-		email: "sblim@umak.edu.ph",
-		role: "GROUP_LEADER",
-		status: "Active",
-		mustChangePassword: false,
-		createdAt: "Nov 05, 2026",
-		lastActive: "Nov 18, 2026",
-	},
-];
-
-const defaultRoomRecords: RoomRecord[] = [
-	{
-		id: "ROOM-101",
-		name: "Thesis Room A",
-		building: "Administration Building",
-		floor: "3rd Floor, Room 304",
-		capacity: 20,
-		equipment: ["Interactive Smart Screen", "Dual HDMI Hub", "Conference Speakerphone", "Air Conditioning"],
-		status: "Active",
-		linkedReservations: 4,
-		createdAt: "Oct 01, 2026",
-	},
-	{
-		id: "ROOM-102",
-		name: "Thesis Room B",
-		building: "Engineering Building",
-		floor: "4th Floor, Room 412",
-		capacity: 18,
-		equipment: ["Overhead Projector", "Display Podium", "Wireless Mic System", "Air Conditioning"],
-		status: "Active",
-		linkedReservations: 3,
-		createdAt: "Oct 01, 2026",
-	},
-	{
-		id: "ROOM-103",
-		name: "Conference Room C",
-		building: "Science & Technology Hall",
-		floor: "2nd Floor, Room 208",
-		capacity: 15,
-		equipment: ["4K Projector", "HDMI & USB-C Display", "Hi-Fi Audio & Lapel Mics", "Air Conditioning"],
-		status: "Active",
-		linkedReservations: 5,
-		createdAt: "Oct 01, 2026",
-	},
-	{
-		id: "ROOM-104",
-		name: "Seminar Hall 1",
-		building: "Main Academic Building",
-		floor: "1st Floor, Room 102",
-		capacity: 50,
-		equipment: ["Motorized Screen", "Dual Projectors", "Sound System", "Stage Lighting", "Air Conditioning"],
-		status: "Maintenance",
-		linkedReservations: 0,
-		createdAt: "Oct 10, 2026",
-	},
-];
 
 const defaultAuditLogs: AuditLogItem[] = [
 	{
@@ -319,11 +178,14 @@ export default function AdminDashboardPage() {
 	const [activeTab, setActiveTab] = useState<"overview" | "users" | "rooms" | "audit">("overview");
 
 	// Core State
-	const [users, setUsers] = useState<UserAccount[]>(defaultUserAccounts);
-	const [rooms, setRooms] = useState<RoomRecord[]>(defaultRoomRecords);
+	const [users, setUsers] = useState<UserAccount[]>([]);
+	const [rooms, setRooms] = useState<RoomRecord[]>([]);
 	const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>(defaultAuditLogs);
 	const [isRefreshing, setIsRefreshing] = useState(false);
 	const [lastUpdated, setLastUpdated] = useState<string>("Just now");
+
+	const [isLoadingAdminData, setIsLoadingAdminData] = useState(true);
+	const [adminDataError, setAdminDataError] = useState("");
 
 	// User Search & Filters
 	const [userSearchQuery, setUserSearchQuery] = useState("");
@@ -344,7 +206,7 @@ export default function AdminDashboardPage() {
 	const [createLastName, setCreateLastName] = useState("");
 	const [createEmail, setCreateEmail] = useState("");
 	const [createRole, setCreateRole] = useState<"SECRETARY" | "PANEL_MEMBER">("PANEL_MEMBER");
-	const [createTempPassword, setCreateTempPassword] = useState(generateSecureTempPassword());
+	const [tempPassword, setTempPassword] = useState("");	
 	const [createErrors, setCreateErrors] = useState<{ [key: string]: string }>({});
 
 	// Modal States: Generated Credentials Distribution Card (ADM-11, ADM-12)
@@ -377,6 +239,133 @@ export default function AdminDashboardPage() {
 	const [roomFormEquipment, setRoomFormEquipment] = useState<string[]>([]);
 	const [roomFormErrors, setRoomFormErrors] = useState<{ [key: string]: string }>({});
 
+	// Load accounts and rooms from their respective API endpoints
+	const loadAllSystemRecords = useCallback(async (showToast = false) => {
+	setIsLoadingAdminData(true);
+	setAdminDataError("");
+
+	if (showToast) {
+		setIsRefreshing(true);
+	}
+
+	const errors: string[] = [];
+
+	try {
+		const [accountsResult, roomsResult] = await Promise.allSettled([
+		getAdminAccounts(),
+		getRooms(),
+		]);
+
+		// Process accounts
+		if (accountsResult.status === "fulfilled") {
+		const accounts = accountsResult.value.accounts;
+
+		if (Array.isArray(accounts)) {
+			const mappedUsers: UserAccount[] = accounts.map((user) => ({
+			id: user.email,
+			firstName: user.firstName,
+			lastName: user.lastName,
+			email: user.email,
+			role: user.role,
+			status: user.status === "Deactivated" ? "Deactivated" : "Active",
+			mustChangePassword: Boolean(user.mustChangePassword),
+			createdAt: user.createdAt || "Unknown",
+			lastActive: user.lastActive || "Not recorded",
+			}));
+
+			setUsers(mappedUsers);
+		} else {
+			errors.push("The accounts endpoint returned an invalid response.");
+		}
+		} else {
+		errors.push("Unable to retrieve user accounts.");
+		console.error("Account retrieval failed:", accountsResult.reason);
+		}
+
+		// Process rooms
+		if (roomsResult.status === "fulfilled") {
+		const roomRecords = roomsResult.value.rooms;
+
+		if (Array.isArray(roomRecords)) {
+			const mappedRooms: RoomRecord[] = roomRecords.map((room) => {
+			const source = room as Record<string, unknown>;
+
+			const rawStatus = source.status;
+
+			const status: RoomRecord["status"] =
+				rawStatus === "Maintenance" || rawStatus === "Inactive"
+				? rawStatus
+				: rawStatus === "Deactivated"
+					? "Inactive"
+					: "Active";
+
+			const capacity = Number(source.capacity ?? 0);
+
+			return {
+				id: String(source.id ?? source["room-id"] ?? ""),
+				name: String(source.name ?? source["room-name"] ?? ""),
+				building:
+				typeof source.building === "string" ? source.building : "",
+				floor: typeof source.floor === "string" ? source.floor : "",
+				capacity: Number.isFinite(capacity) ? capacity : 0,
+				equipment: Array.isArray(source.equipment)
+				? source.equipment.filter(
+					(item): item is string => typeof item === "string"
+					)
+				: [],
+				status,
+				linkedReservations: Number(source.linkedReservations ?? 0),
+				createdAt:
+				typeof source.createdAt === "string"
+					? source.createdAt
+					: undefined,
+			};
+			});
+
+			setRooms(mappedRooms);
+		} else {
+			errors.push("The rooms endpoint returned an invalid response.");
+		}
+		} else {
+		errors.push("Unable to retrieve room records.");
+		console.error("Room retrieval failed:", roomsResult.reason);
+		}
+
+		// Update refresh information
+		setAdminDataError(errors.join(" "));
+
+		if (errors.length === 0) {
+		setLastUpdated(
+			new Date().toLocaleTimeString("en-US", {
+			hour: "numeric",
+			minute: "2-digit",
+			hour12: true,
+			})
+		);
+		}
+
+		if (showToast) {
+		Swal.fire({
+			toast: true,
+			position: "top-end",
+			icon: errors.length === 0 ? "success" : "warning",
+			title:
+			errors.length === 0
+				? "System records refreshed"
+				: "Some records could not be refreshed",
+			showConfirmButton: false,
+			timer: 2500,
+		});
+		}
+	} catch (error) {
+		console.error("Dashboard data loading failed:", error);
+		setAdminDataError("An unexpected error occurred while loading dashboard data.");
+	} finally {
+		setIsLoadingAdminData(false);
+		setIsRefreshing(false);
+	}
+	}, []);
+
 	// 1. Authenticate & verify ADMIN role (ADM-01 & ADM-02)
 	useEffect(() => {
 		async function checkAdminAuth() {
@@ -406,62 +395,21 @@ export default function AdminDashboardPage() {
 		checkAdminAuth();
 	}, [router]);
 
-	// 2. Load Rooms & Users
-	async function loadAllSystemRecords(showToast = false) {
-		setIsRefreshing(true);
-		try {
-			try {
-				const roomData = await getRooms();
-				if (roomData && Array.isArray(roomData.rooms) && roomData.rooms.length > 0) {
-					const mappedRooms: RoomRecord[] = roomData.rooms.map((r: any, idx: number) => ({
-						id: r.id || `ROOM-${100 + idx}`,
-						name: r.name || r.roomName || `Room ${idx + 1}`,
-						building: r.building || "Campus Academic Hall",
-						floor: r.floor || "Level 2",
-						capacity: Number(r.capacity) || 20,
-						equipment: Array.isArray(r.equipment) ? r.equipment : ["Projector", "Display", "Air Conditioning"],
-						status: r.status || "Active",
-						linkedReservations: Number(r.linkedReservations) || 0,
-						createdAt: r.createdAt || "Oct 01, 2026",
-					}));
-					setRooms(mappedRooms);
-				}
-			} catch {
-				console.log("Using local room state.");
-			}
+	// Load dashboard data only after ADMIN authentication succeeds
+	useEffect(() => {
+	if (account?.role !== "ADMIN") return;
 
-			try {
-				const userData = await getUsers();
-				if (userData && Array.isArray(userData.users) && userData.users.length > 0) {
-					setUsers(userData.users);
-				}
-			} catch {
-				console.log("Using local users state.");
-			}
+	void loadAllSystemRecords();
+	}, [account?.role, loadAllSystemRecords]);
 
-			const now = new Date();
-			setLastUpdated(
-				now.toLocaleTimeString("en-US", {
-					hour: "numeric",
-					minute: "2-digit",
-					hour12: true,
-				})
-			);
+	// load temp password
+	useEffect(() => {
+    setTempPassword(generateSecureTempPassword());
+	}, []);
 
-			if (showToast) {
-				Swal.fire({
-					toast: true,
-					position: "top-end",
-					icon: "success",
-					title: "System records refreshed",
-					showConfirmButton: false,
-					timer: 2000,
-				});
-			}
-		} finally {
-			setIsRefreshing(false);
-		}
-	}
+	const handleRegenerate = () => {
+		setTempPassword(generateSecureTempPassword());
+	};
 
 	useEffect(() => {
 		loadAllSystemRecords(false);
@@ -505,6 +453,59 @@ export default function AdminDashboardPage() {
 		}
 	}
 
+	// fetch accounts
+	useEffect(() => {
+		if (account?.role !== "ADMIN") return;
+
+		let cancelled = false;
+
+		async function loadAdminDashboard() {
+			try {
+				setIsLoadingAdminData(true);
+				setAdminDataError("");
+
+				const data = await getAdminAccounts();
+
+				if (cancelled) return;
+
+				const mappedUsers: UserAccount[] = data.accounts.map(user => ({
+					id: user.email,
+					firstName: user.firstName,
+					lastName: user.lastName,
+					email: user.email,
+					role: user.role,
+					status: user.status,
+					mustChangePassword: user.mustChangePassword,
+					tempPassword: "",
+					createdAt: user.createdAt || "Unknown",
+					lastActive: user.lastActive || "Not recorded"
+				}));
+
+				setUsers(mappedUsers);
+
+			} catch (error) {
+				if (cancelled) return;
+
+				setAdminDataError(
+					error instanceof Error
+						? error.message
+						: "Unable to load admin dashboard data."
+				);
+
+			} finally {
+				if (!cancelled) {
+					setIsLoadingAdminData(false);
+				}
+			}
+		}
+
+		loadAdminDashboard();
+
+		return () => {
+			cancelled = true;
+		};
+	}, [account?.role]);
+
 	// ==========================================
 	// ADM-10 & ADM-11: CREATE ACCOUNT WORKFLOW
 	// ==========================================
@@ -513,7 +514,7 @@ export default function AdminDashboardPage() {
 		setCreateLastName("");
 		setCreateEmail("");
 		setCreateRole("PANEL_MEMBER");
-		setCreateTempPassword(generateSecureTempPassword());
+		setTempPassword(generateSecureTempPassword());
 		setCreateErrors({});
 		setIsCreateAccountOpen(true);
 	}
@@ -529,71 +530,80 @@ export default function AdminDashboardPage() {
 		} else if (users.some((u) => u.email.toLowerCase() === createEmail.trim().toLowerCase())) {
 			errors.email = "An account with this email already exists";
 		}
-		if (!createTempPassword.trim()) {
+		if (!tempPassword.trim()) {
 			errors.tempPassword = "A temporary password is required";
 		}
 		setCreateErrors(errors);
 		return Object.keys(errors).length === 0;
 	}
 
-	async function handleCreateAccountSubmit(e: SyntheticEvent<HTMLFormElement>) {
+
+	async function handleCreateAccountSubmit(
+		e: SyntheticEvent<HTMLFormElement>
+	) {
 		e.preventDefault();
+
 		if (!validateCreateAccount()) return;
 
-		const newId = `USR-${Math.floor(110 + Math.random() * 890)}`;
 		const accountPayload = {
 			firstName: createFirstName.trim(),
 			lastName: createLastName.trim(),
 			email: createEmail.trim().toLowerCase(),
 			role: createRole,
-			tempPassword: createTempPassword,
+			tempPassword,
 		};
 
 		try {
-			await createAccountByAdmin(accountPayload);
-		} catch {
-			console.log("Mocked account creation in local state.");
+			const result = await createAccountByAdmin(accountPayload);
+
+			const newAccount: UserAccount = {
+				id: accountPayload.email,
+				firstName: accountPayload.firstName,
+				lastName: accountPayload.lastName,
+				email: accountPayload.email,
+				role: accountPayload.role,
+				status: "Active",
+				mustChangePassword: true,
+				tempPassword: accountPayload.tempPassword,
+				createdAt: "Just now",
+				lastActive: "Never logged in",
+			};
+
+			setUsers((prev) => [newAccount, ...prev]);
+
+			const newAudit: AuditLogItem = {
+				id: `AUD-${Date.now().toString().slice(-4)}`,
+				timestamp: "Just now",
+				adminName: `${account?.firstName || "System"} ${account?.lastName || "Admin"}`.trim(),
+				action: "Account Provisioned",
+				target: `${newAccount.firstName} ${newAccount.lastName} (${newAccount.email})`,
+				details: `Created ${newAccount.role} account with temporary password. Flagged mustChangePassword = true.`,
+				severity: "success",
+			};
+
+			setAuditLogs((prev) => [newAudit, ...prev]);
+
+			setIsCreateAccountOpen(false);
+
+			setCredentialsModalData({
+				title: "Account Created Successfully",
+				name: `${newAccount.firstName} ${newAccount.lastName}`,
+				email: newAccount.email,
+				role: newAccount.role,
+				tempPassword: accountPayload.tempPassword,
+				isNewAccount: true,
+			});
+
+			setCreateErrors({});
+		} catch (error) {
+			setCreateErrors({
+				submit: error instanceof Error
+					? error.message
+					: "Failed to create account. Please try again.",
+			});
 		}
-
-		const newAccount: UserAccount = {
-			id: newId,
-			firstName: accountPayload.firstName,
-			lastName: accountPayload.lastName,
-			email: accountPayload.email,
-			role: accountPayload.role,
-			status: "Active",
-			mustChangePassword: true,
-			tempPassword: accountPayload.tempPassword,
-			createdAt: "Just now",
-			lastActive: "Never logged in",
-		};
-
-		setUsers((prev) => [newAccount, ...prev]);
-
-		// Add audit item
-		const newAudit: AuditLogItem = {
-			id: `AUD-${Date.now().toString().slice(-4)}`,
-			timestamp: "Just now",
-			adminName: `${account?.firstName || "System"} ${account?.lastName || "Admin"}`.trim(),
-			action: "Account Provisioned",
-			target: `${newAccount.firstName} ${newAccount.lastName} (${newAccount.email})`,
-			details: `Created ${newAccount.role} account with temporary password. Flagged mustChangePassword = true.`,
-			severity: "success",
-		};
-		setAuditLogs((prev) => [newAudit, ...prev]);
-
-		setIsCreateAccountOpen(false);
-
-		// Show Credentials Distribution Modal for admin to copy credentials
-		setCredentialsModalData({
-			title: "Account Created Successfully",
-			name: `${newAccount.firstName} ${newAccount.lastName}`,
-			email: newAccount.email,
-			role: newAccount.role,
-			tempPassword: accountPayload.tempPassword,
-			isNewAccount: true,
-		});
 	}
+
 
 	// ==========================================
 	// ADM-12: RESET PASSWORD WORKFLOW
@@ -1123,14 +1133,35 @@ export default function AdminDashboardPage() {
 
 	// Stats
 	const totalUsersCount = users.length;
-	const activeUsersCount = users.filter((u) => u.status === "Active").length;
-	const deactivatedUsersCount = users.filter((u) => u.status === "Deactivated").length;
-	const leadersCount = users.filter((u) => u.role === "GROUP_LEADER").length;
-	const panelCount = users.filter((u) => u.role === "PANEL_MEMBER").length;
-	const secretaryCount = users.filter((u) => u.role === "SECRETARY").length;
-	const adminCount = users.filter((u) => u.role === "ADMIN").length;
-	const activeRoomsCount = rooms.filter((r) => r.status === "Active").length;
-	const totalReservationsTracked = rooms.reduce((acc, curr) => acc + curr.linkedReservations, 0);
+	const activeUsersCount = users.filter(
+		u => u.status === "Active"
+	).length;
+	const deactivatedUsersCount = users.filter(
+		u => u.status === "Deactivated"
+	).length;
+
+	const leadersCount = users.filter(
+		u => u.role === "GROUP_LEADER"
+	).length;
+	const panelCount = users.filter(
+		u => u.role === "PANEL_MEMBER"
+	).length;
+	const secretaryCount = users.filter(
+		u => u.role === "SECRETARY"
+	).length;
+	const adminCount = users.filter(
+		u => u.role === "ADMIN"
+	).length;
+
+	const activeRoomsCount = rooms.filter(
+		r => r.status === "Active"
+	).length;
+
+	const totalReservationsTracked = rooms.reduce(
+		(acc, curr) => acc + curr.linkedReservations,
+		0
+	);
+
 
 	if (checkingAuth) {
 		return (
@@ -1398,6 +1429,20 @@ export default function AdminDashboardPage() {
 					{/* Main Dashboard Container */}
 					<main className="mx-auto max-w-7xl px-4 py-6 sm:px-8 sm:py-8">
 						{/* Banner Overview */}
+						{isLoadingAdminData && (
+							<p className="mb-4 text-sm text-zinc-500 dark:text-zinc-400">
+								Loading accounts and room records...
+							</p>
+						)}
+
+						{adminDataError && (
+							<div
+								role="alert"
+								className="mb-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
+							>
+								{adminDataError}
+							</div>
+						)}
 						<section className="mb-6 rounded-3xl border border-indigo-100 bg-gradient-to-br from-indigo-700 via-indigo-800 to-indigo-900 p-6 text-white shadow-md dark:border-white/10 sm:p-8">
 							<div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
 								<div className="max-w-2xl">
@@ -1455,7 +1500,7 @@ export default function AdminDashboardPage() {
 								}`}
 							>
 								<Activity className="h-4 w-4" />
-								<span>Overview & Security</span>
+								<span>Overview</span>
 							</button>
 
 							<button
@@ -1509,53 +1554,6 @@ export default function AdminDashboardPage() {
 						{/* ========================================================= */}
 						{activeTab === "overview" && (
 							<div className="space-y-6">
-								{/* Security Rules Grid */}
-								<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-									<div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-white/10 dark:bg-zinc-900 shadow-xs">
-										<div className="flex items-center gap-3">
-											<div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
-												<ShieldCheck className="h-5 w-5" />
-											</div>
-											<div>
-												<h4 className="font-bold text-sm">Privileged Role Protection</h4>
-												<p className="text-xs text-zinc-500 dark:text-zinc-400">ADM-05 & ADM-10</p>
-											</div>
-										</div>
-										<p className="mt-3 text-xs leading-5 text-zinc-600 dark:text-zinc-300">
-											Public registration defaults strictly to <code className="rounded bg-zinc-100 px-1 py-0.5 text-[11px] font-semibold dark:bg-zinc-800">GROUP_LEADER</code>. Only administrators can provision <code className="rounded bg-zinc-100 px-1 py-0.5 text-[11px] font-semibold dark:bg-zinc-800">SECRETARY</code> or <code className="rounded bg-zinc-100 px-1 py-0.5 text-[11px] font-semibold dark:bg-zinc-800">PANEL_MEMBER</code> accounts.
-										</p>
-									</div>
-
-									<div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-white/10 dark:bg-zinc-900 shadow-xs">
-										<div className="flex items-center gap-3">
-											<div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
-												<LockKeyhole className="h-5 w-5" />
-											</div>
-											<div>
-												<h4 className="font-bold text-sm">Temporary Password Workflow</h4>
-												<p className="text-xs text-zinc-500 dark:text-zinc-400">ADM-11 & ADM-13</p>
-											</div>
-										</div>
-										<p className="mt-3 text-xs leading-5 text-zinc-600 dark:text-zinc-300">
-											Accounts provisioned by admin or reset receive temporary passwords with <code className="rounded bg-zinc-100 px-1 py-0.5 text-[11px] font-semibold dark:bg-zinc-800">mustChangePassword = true</code>. Users are intercepted at login and required to set a permanent password.
-										</p>
-									</div>
-
-									<div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-white/10 dark:bg-zinc-900 shadow-xs sm:col-span-2 lg:col-span-1">
-										<div className="flex items-center gap-3">
-											<div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
-												<UserX className="h-5 w-5" />
-											</div>
-											<div>
-												<h4 className="font-bold text-sm">Safe Account Deactivation</h4>
-												<p className="text-xs text-zinc-500 dark:text-zinc-400">ADM-15 Compliant</p>
-											</div>
-										</div>
-										<p className="mt-3 text-xs leading-5 text-zinc-600 dark:text-zinc-300">
-											Administrators can deactivate accounts to immediately block system logins without deleting historical user records or breaking past defense evaluations and schedule archives.
-										</p>
-									</div>
-								</div>
 
 								{/* Roles Distribution Matrix */}
 								<div className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-white/10 dark:bg-zinc-900 shadow-xs">
@@ -2196,7 +2194,7 @@ export default function AdminDashboardPage() {
 									</label>
 									<button
 										type="button"
-										onClick={() => setCreateTempPassword(generateSecureTempPassword())}
+										onClick={handleRegenerate}
 										className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-700 dark:text-indigo-400"
 									>
 										<RefreshCw className="h-3 w-3" />
@@ -2207,12 +2205,12 @@ export default function AdminDashboardPage() {
 									<input
 										type="text"
 										readOnly
-										value={createTempPassword}
+										value={tempPassword}
 										className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-100/70 font-mono text-xs sm:text-sm px-3 pr-9 font-semibold text-zinc-900 dark:border-white/10 dark:bg-zinc-800 dark:text-zinc-100 select-all"
 									/>
 									<button
 										type="button"
-										onClick={() => copyToClipboard(createTempPassword, "Temporary password")}
+										onClick={() => copyToClipboard(tempPassword, "Temporary password")}
 										className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700"
 										title="Copy password"
 									>
@@ -2235,6 +2233,11 @@ export default function AdminDashboardPage() {
 								</p>
 							</div>
 
+							{createErrors.submit && (
+								<p className="text-sm text-red-600" role="alert">
+									{createErrors.submit}
+								</p>
+							)}
 							<div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-100 dark:border-white/5">
 								<button
 									type="button"
