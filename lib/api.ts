@@ -189,26 +189,6 @@ export async function updateUserRole(userId: string, role: string) {
   return result;
 }
 
-// admin: create room
-export async function createRoom(data: any) {
-  const response = await fetch(`${API_URL}/rooms`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    credentials: "include",
-    body: JSON.stringify(data),
-  });
-
-  const result = await response.json();
-
-  if (!response.ok) {
-    throw new Error(result.message || "Failed to create room");
-  }
-
-  return result;
-}
-
 // admin: update room
 export async function updateRoom(roomId: string, data: any) {
   const response = await fetch(`${API_URL}/rooms/${roomId}`, {

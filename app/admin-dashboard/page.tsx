@@ -49,7 +49,6 @@ import {
   logoutAccount,
   getRooms,
   updateUserRole,
-  createRoom as apiCreateRoom,
   updateRoom as apiUpdateRoom,
   createAccountByAdmin,
   resetUserPasswordByAdmin,
@@ -74,15 +73,13 @@ export interface UserAccount {
 }
 
 export interface RoomRecord {
-	id: string;
-	name: string;
+	PK: string;
+	SK: string;
+	"room-id": string;
+	"room-name": string;
 	building: string;
+	description: string;
 	floor: string;
-	capacity: number;
-	equipment: string[];
-	status: "Active" | "Maintenance" | "Inactive";
-	linkedReservations: number;
-	createdAt?: string;
 }
 
 export interface AuditLogItem {
@@ -192,9 +189,8 @@ export default function AdminDashboardPage() {
 	const [userRoleFilter, setUserRoleFilter] = useState<string>("all");
 	const [userStatusFilter, setUserStatusFilter] = useState<string>("all");
 
-	// Room Search & Filters
+	// Room Search
 	const [roomSearchQuery, setRoomSearchQuery] = useState("");
-	const [roomStatusFilter, setRoomStatusFilter] = useState<string>("all");
 
 	// Modal States: User Role Assignment (ADM-04)
 	const [editingUser, setEditingUser] = useState<UserAccount | null>(null);
@@ -229,14 +225,11 @@ export default function AdminDashboardPage() {
 
 	// Modal States: Room Add / Edit (ADM-06)
 	const [isRoomModalOpen, setIsRoomModalOpen] = useState(false);
-	const [roomModalMode, setRoomModalMode] = useState<"create" | "edit">("create");
 	const [editingRoomId, setEditingRoomId] = useState<string | null>(null);
 	const [roomFormName, setRoomFormName] = useState("");
 	const [roomFormBuilding, setRoomFormBuilding] = useState("");
 	const [roomFormFloor, setRoomFormFloor] = useState("");
-	const [roomFormCapacity, setRoomFormCapacity] = useState<number>(20);
-	const [roomFormStatus, setRoomFormStatus] = useState<"Active" | "Maintenance" | "Inactive">("Active");
-	const [roomFormEquipment, setRoomFormEquipment] = useState<string[]>([]);
+	const [roomFormDescription, setRoomFormDescription] = useState("");
 	const [roomFormErrors, setRoomFormErrors] = useState<{ [key: string]: string }>({});
 
 	// Load accounts and rooms from their respective API endpoints
@@ -284,51 +277,30 @@ export default function AdminDashboardPage() {
 
 		// Process rooms
 		if (roomsResult.status === "fulfilled") {
-		const roomRecords = roomsResult.value.rooms;
+			const roomRecords = roomsResult.value.rooms;
 
-		if (Array.isArray(roomRecords)) {
-			const mappedRooms: RoomRecord[] = roomRecords.map((room) => {
-			const source = room as Record<string, unknown>;
+			if (Array.isArray(roomRecords)) {
+				const mappedRooms: RoomRecord[] = roomRecords.map((room) => {
+					const source = room as Record<string, unknown>;
 
-			const rawStatus = source.status;
+					return {
+						PK: String(source.PK ?? ""),
+						SK: String(source.SK ?? ""),
+						"room-id": String(source["room-id"] ?? ""),
+						"room-name": String(source["room-name"] ?? ""),
+						building: String(source.building ?? ""),
+						description: String(source.description ?? ""),
+						floor: String(source.floor ?? ""),
+					};
+				});
 
-			const status: RoomRecord["status"] =
-				rawStatus === "Maintenance" || rawStatus === "Inactive"
-				? rawStatus
-				: rawStatus === "Deactivated"
-					? "Inactive"
-					: "Active";
-
-			const capacity = Number(source.capacity ?? 0);
-
-			return {
-				id: String(source.id ?? source["room-id"] ?? ""),
-				name: String(source.name ?? source["room-name"] ?? ""),
-				building:
-				typeof source.building === "string" ? source.building : "",
-				floor: typeof source.floor === "string" ? source.floor : "",
-				capacity: Number.isFinite(capacity) ? capacity : 0,
-				equipment: Array.isArray(source.equipment)
-				? source.equipment.filter(
-					(item): item is string => typeof item === "string"
-					)
-				: [],
-				status,
-				linkedReservations: Number(source.linkedReservations ?? 0),
-				createdAt:
-				typeof source.createdAt === "string"
-					? source.createdAt
-					: undefined,
-			};
-			});
-
-			setRooms(mappedRooms);
+				setRooms(mappedRooms);
+			} else {
+				errors.push("The rooms endpoint returned an invalid response.");
+			}
 		} else {
-			errors.push("The rooms endpoint returned an invalid response.");
-		}
-		} else {
-		errors.push("Unable to retrieve room records.");
-		console.error("Room retrieval failed:", roomsResult.reason);
+			errors.push("Unable to retrieve room records.");
+			console.error("Room retrieval failed:", roomsResult.reason);
 		}
 
 		// Update refresh information
@@ -888,28 +860,13 @@ export default function AdminDashboardPage() {
 	// ==========================================
 	// ROOM MANAGEMENT (ADM-06, ADM-07, ADM-09)
 	// ==========================================
-	function openCreateRoomModal() {
-		setRoomModalMode("create");
-		setEditingRoomId(null);
-		setRoomFormName("");
-		setRoomFormBuilding("");
-		setRoomFormFloor("");
-		setRoomFormCapacity(20);
-		setRoomFormStatus("Active");
-		setRoomFormEquipment(["Interactive Smart Screen", "Air Conditioning", "Dual HDMI Hub"]);
-		setRoomFormErrors({});
-		setIsRoomModalOpen(true);
-	}
 
 	function openEditRoomModal(room: RoomRecord) {
-		setRoomModalMode("edit");
-		setEditingRoomId(room.id);
-		setRoomFormName(room.name);
+		setEditingRoomId(room["room-id"]);
+		setRoomFormName(room["room-name"]);
 		setRoomFormBuilding(room.building);
 		setRoomFormFloor(room.floor);
-		setRoomFormCapacity(room.capacity);
-		setRoomFormStatus(room.status);
-		setRoomFormEquipment([...room.equipment]);
+		setRoomFormDescription(room.description);
 		setRoomFormErrors({});
 		setIsRoomModalOpen(true);
 	}
@@ -920,93 +877,55 @@ export default function AdminDashboardPage() {
 		setRoomFormErrors({});
 	}
 
-	function toggleEquipmentAmenity(amenity: string) {
-		setRoomFormEquipment((prev) =>
-			prev.includes(amenity) ? prev.filter((a) => a !== amenity) : [...prev, amenity]
-		);
-	}
-
 	function validateRoomForm() {
 		const errors: { [key: string]: string } = {};
+
 		if (!roomFormName.trim()) {
-			errors.name = "Room name is required (e.g. Thesis Room C)";
+			errors.name = "Room name is required.";
 		}
+
 		if (!roomFormBuilding.trim()) {
-			errors.building = "Building location is required";
+			errors.building = "Building location is required.";
 		}
+
 		if (!roomFormFloor.trim()) {
-			errors.floor = "Floor / Room number is required";
+			errors.floor = "Floor is required.";
 		}
-		if (!roomFormCapacity || roomFormCapacity < 5) {
-			errors.capacity = "Capacity must be at least 5 attendees";
+
+		if (!roomFormDescription.trim()) {
+			errors.description = "Room description is required.";
 		}
-		if (roomFormEquipment.length === 0) {
-			errors.equipment = "Select at least one equipment amenity";
-		}
+
 		setRoomFormErrors(errors);
 		return Object.keys(errors).length === 0;
 	}
 
 	async function handleRoomFormSubmit(e: SyntheticEvent<HTMLFormElement>) {
 		e.preventDefault();
+
 		if (!validateRoomForm()) return;
 
+		if (!editingRoomId) {
+			console.error("No room selected for editing.");
+			return;
+		}
+
 		const payload = {
-			name: roomFormName.trim(),
+			"room-name": roomFormName.trim(),
 			building: roomFormBuilding.trim(),
 			floor: roomFormFloor.trim(),
-			capacity: Number(roomFormCapacity),
-			equipment: roomFormEquipment,
-			status: roomFormStatus,
+			description: roomFormDescription.trim(),
 		};
 
-		if (roomModalMode === "create") {
-			const newId = `ROOM-${Math.floor(100 + Math.random() * 900)}`;
-			const newRoom: RoomRecord = {
-				id: newId,
-				...payload,
-				linkedReservations: 0,
-				createdAt: "Just now",
-			};
-
-			try {
-				await apiCreateRoom(payload);
-			} catch {
-				console.log("Mocked room creation in local state.");
-			}
-
-			setRooms((prev) => [newRoom, ...prev]);
-
-			setAuditLogs((prev) => [
-				{
-					id: `AUD-${Date.now().toString().slice(-4)}`,
-					timestamp: "Just now",
-					adminName: `${account?.firstName || "System"} ${account?.lastName || "Admin"}`.trim(),
-					action: "Room Created",
-					target: newRoom.name,
-					details: `New room record provisioned: ${newRoom.name} (${newRoom.building}, capacity: ${newRoom.capacity}).`,
-					severity: "success",
-				},
-				...prev,
-			]);
-
-			closeRoomModal();
-
-			Swal.fire({
-				icon: "success",
-				title: "Room Created",
-				text: `${newRoom.name} is now available in the reservation system.`,
-				confirmButtonColor: "#4338ca",
-			});
-		} else if (roomModalMode === "edit" && editingRoomId) {
-			try {
-				await apiUpdateRoom(editingRoomId, payload);
-			} catch {
-				console.log("Mocked room update in local state.");
-			}
+		try {
+			await apiUpdateRoom(editingRoomId, payload);
 
 			setRooms((prev) =>
-				prev.map((r) => (r.id === editingRoomId ? { ...r, ...payload } : r))
+				prev.map((room) =>
+					room["room-id"] === editingRoomId
+						? { ...room, ...payload }
+						: room
+				)
 			);
 
 			setAuditLogs((prev) => [
@@ -1015,8 +934,8 @@ export default function AdminDashboardPage() {
 					timestamp: "Just now",
 					adminName: `${account?.firstName || "System"} ${account?.lastName || "Admin"}`.trim(),
 					action: "Room Updated",
-					target: payload.name,
-					details: `Room specs updated: Capacity ${payload.capacity}, Status: ${payload.status}.`,
+					target: payload["room-name"],
+					details: "Room details updated.",
 					severity: "info",
 				},
 				...prev,
@@ -1030,72 +949,15 @@ export default function AdminDashboardPage() {
 				text: "Room specifications have been saved successfully.",
 				confirmButtonColor: "#4338ca",
 			});
-		}
-	}
+		} catch (error) {
+			console.error("Failed to update room:", error);
 
-	async function handleDeleteRoom(room: RoomRecord) {
-		if (room.linkedReservations > 0) {
 			Swal.fire({
-				icon: "warning",
-				title: "Room Cannot Be Deleted",
-				html: `
-					<div class="text-left space-y-2 text-sm text-zinc-600">
-						<p><b>${room.name}</b> is linked to <b>${room.linkedReservations} historical or active reservation records</b>.</p>
-						<p class="text-xs text-amber-700 bg-amber-50 p-2.5 rounded-lg border border-amber-200">
-							<b>Data Integrity Rule (ADM-07):</b> Removing room records referenced by existing reservations violates data integrity. To prevent future bookings for this room while preserving past schedule history, set the status to <b>Maintenance</b> or <b>Inactive</b> instead.
-						</p>
-					</div>
-				`,
-				showCancelButton: true,
-				confirmButtonText: "Set to Inactive instead",
-				cancelButtonText: "Cancel",
+				icon: "error",
+				title: "Update Failed",
+				text: "Unable to save room changes. Please try again.",
 				confirmButtonColor: "#4338ca",
-			}).then((res) => {
-				if (res.isConfirmed) {
-					setRooms((prev) =>
-						prev.map((r) => (r.id === room.id ? { ...r, status: "Inactive" } : r))
-					);
-					setAuditLogs((prev) => [
-						{
-							id: `AUD-${Date.now().toString().slice(-4)}`,
-							timestamp: "Just now",
-							adminName: `${account?.firstName || "System"} ${account?.lastName || "Admin"}`.trim(),
-							action: "Room Deactivated",
-							target: room.name,
-							details: "Room safely set to Inactive to protect historical reservation records.",
-							severity: "warning",
-						},
-						...prev,
-					]);
-				}
 			});
-			return;
-		}
-
-		const result = await Swal.fire({
-			title: "Delete Room Record?",
-			text: `Are you sure you want to delete ${room.name}? This action cannot be undone.`,
-			icon: "warning",
-			showCancelButton: true,
-			confirmButtonColor: "#dc2626",
-			cancelButtonColor: "#71717a",
-			confirmButtonText: "Yes, Delete",
-		});
-
-		if (result.isConfirmed) {
-			setRooms((prev) => prev.filter((r) => r.id !== room.id));
-			setAuditLogs((prev) => [
-				{
-					id: `AUD-${Date.now().toString().slice(-4)}`,
-					timestamp: "Just now",
-					adminName: `${account?.firstName || "System"} ${account?.lastName || "Admin"}`.trim(),
-					action: "Room Deleted",
-					target: room.name,
-					details: "Unreferenced room record removed from system database.",
-					severity: "warning",
-				},
-				...prev,
-			]);
 		}
 	}
 
@@ -1118,18 +980,26 @@ export default function AdminDashboardPage() {
 	}, [users, userRoleFilter, userStatusFilter, userSearchQuery]);
 
 	const filteredRooms = useMemo(() => {
-		return rooms.filter((r) => {
-			if (roomStatusFilter !== "all" && r.status !== roomStatusFilter) return false;
+		return rooms.filter((room) => {
 			if (roomSearchQuery.trim()) {
-				const q = roomSearchQuery.toLowerCase();
-				const matchName = r.name.toLowerCase().includes(q);
-				const matchBuilding = r.building.toLowerCase().includes(q);
-				const matchFloor = r.floor.toLowerCase().includes(q);
-				if (!matchName && !matchBuilding && !matchFloor) return false;
+				const query = roomSearchQuery.toLowerCase();
+
+				const matchesName = room["room-name"].toLowerCase().includes(query);
+				const matchesBuilding = room.building.toLowerCase().includes(query);
+				const matchesFloor = room.floor.toLowerCase().includes(query);
+				const matchesDescription = room.description.toLowerCase().includes(query);
+
+				return (
+					matchesName ||
+					matchesBuilding ||
+					matchesFloor ||
+					matchesDescription
+				);
 			}
+
 			return true;
 		});
-	}, [rooms, roomStatusFilter, roomSearchQuery]);
+	}, [rooms, roomSearchQuery]);
 
 	// Stats
 	const totalUsersCount = users.length;
@@ -1153,14 +1023,7 @@ export default function AdminDashboardPage() {
 		u => u.role === "ADMIN"
 	).length;
 
-	const activeRoomsCount = rooms.filter(
-		r => r.status === "Active"
-	).length;
-
-	const totalReservationsTracked = rooms.reduce(
-		(acc, curr) => acc + curr.linkedReservations,
-		0
-	);
+	const totalRoomsCount = rooms.length;
 
 
 	if (checkingAuth) {
@@ -1293,17 +1156,6 @@ export default function AdminDashboardPage() {
 							<span>System Audit Trail</span>
 						</button>
 					</nav>
-
-					{/* Security Notice Card */}
-					<div className="mt-8 rounded-2xl border border-white/15 bg-white/10 p-4">
-						<div className="mb-2 flex items-center gap-2">
-							<ShieldAlert className="h-4 w-4 text-amber-300" />
-							<span className="text-xs font-semibold tracking-wide text-white">Privileged Provisioning</span>
-						</div>
-						<p className="text-xs leading-5 text-indigo-100/80">
-							Secretary and Panel Member accounts must be provisioned here. Temporary passwords require mandatory change on initial login.
-						</p>
-					</div>
 
 					{/* Footer: User profile */}
 					<div className="mt-auto border-t border-white/15 pt-5">
@@ -1455,11 +1307,8 @@ export default function AdminDashboardPage() {
 										</span>
 									</div>
 									<h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
-										Welcome to the System Administration Panel
+										Welcome, {account.firstName}!
 									</h2>
-									<p className="mt-2 text-sm leading-6 text-indigo-100/90 sm:text-base">
-										Provision privileged Secretary and Panel Member accounts, distribute temporary credentials, manage password security, and oversee defense venue availability.
-									</p>
 								</div>
 
 								{/* Quick Stats Grid */}
@@ -1481,8 +1330,8 @@ export default function AdminDashboardPage() {
 									</div>
 									<div className="rounded-2xl border border-white/15 bg-white/10 p-3.5 backdrop-blur-xs">
 										<p className="text-xs font-medium text-indigo-200">Defense Venues</p>
-										<p className="mt-1 text-2xl font-bold text-emerald-300">{activeRoomsCount}</p>
-										<p className="text-[10px] text-indigo-200/80">Of {rooms.length} rooms</p>
+										<p className="mt-1 text-2xl font-bold text-emerald-300">{totalRoomsCount}</p>
+										<p className="text-[10px] text-indigo-200/80">Registered rooms</p>
 									</div>
 								</div>
 							</div>
@@ -1500,7 +1349,7 @@ export default function AdminDashboardPage() {
 								}`}
 							>
 								<Activity className="h-4 w-4" />
-								<span>Overview</span>
+								<span>System Overview</span>
 							</button>
 
 							<button
@@ -1869,29 +1718,6 @@ export default function AdminDashboardPage() {
 											className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50/50 pl-10 pr-4 text-xs sm:text-sm outline-none transition focus:border-indigo-600 focus:bg-white dark:border-white/10 dark:bg-zinc-800/50 dark:focus:border-indigo-400"
 										/>
 									</div>
-
-									<div className="flex items-center gap-2">
-										<select
-											aria-label="Filter by room status"
-											value={roomStatusFilter}
-											onChange={(e) => setRoomStatusFilter(e.target.value)}
-											className="h-10 rounded-xl border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-700 outline-none dark:border-white/10 dark:bg-zinc-800 dark:text-zinc-200"
-										>
-											<option value="all">All Room Statuses</option>
-											<option value="Active">Active</option>
-											<option value="Maintenance">Maintenance</option>
-											<option value="Inactive">Inactive</option>
-										</select>
-
-										<button
-											type="button"
-											onClick={openCreateRoomModal}
-											className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-indigo-700"
-										>
-											<Plus className="h-4 w-4" />
-											<span>New Room</span>
-										</button>
-									</div>
 								</div>
 
 								<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3">
@@ -1900,81 +1726,35 @@ export default function AdminDashboardPage() {
 											<DoorOpen className="mx-auto h-10 w-10 text-zinc-400" />
 											<h3 className="mt-2 text-base font-semibold">No room records found</h3>
 											<p className="mt-1 text-sm text-zinc-500">
-												Try adjusting search or create a new room venue.
+												Try adjusting search.
 											</p>
 										</div>
 									) : (
 										filteredRooms.map((room) => (
 											<div
-												key={room.id}
+												key={room["room-id"]}
 												className="flex flex-col justify-between rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-white/10 dark:bg-zinc-900"
 											>
 												<div>
 													<div className="flex items-start justify-between gap-2">
 														<div>
 															<h4 className="text-base font-bold text-zinc-900 dark:text-zinc-100">
-																{room.name}
+																{room["room-name"]}
 															</h4>
+
 															<p className="text-xs text-zinc-500 dark:text-zinc-400">
 																{room.building} · {room.floor}
 															</p>
 														</div>
-														<span
-															className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-																room.status === "Active"
-																	? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
-																	: room.status === "Maintenance"
-																	? "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
-																	: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400"
-															}`}
-														>
-															<span
-																className={`h-1.5 w-1.5 rounded-full ${
-																	room.status === "Active"
-																		? "bg-emerald-500"
-																		: room.status === "Maintenance"
-																		? "bg-amber-500"
-																		: "bg-zinc-400"
-																}`}
-															/>
-															{room.status}
-														</span>
 													</div>
 
-													<div className="mt-4 flex items-center gap-4 rounded-xl bg-zinc-50 p-3 text-xs dark:bg-zinc-800/60">
-														<div>
-															<span className="text-zinc-400">Capacity:</span>
-															<p className="font-bold text-zinc-900 dark:text-zinc-100">
-																{room.capacity} Attendees
-															</p>
-														</div>
-														<div className="border-l border-zinc-200 pl-4 dark:border-white/10">
-															<span className="text-zinc-400">Linked Bookings:</span>
-															<p className="font-bold text-indigo-600 dark:text-indigo-400">
-																{room.linkedReservations} Records
-															</p>
-														</div>
-													</div>
-
-													<div className="mt-4">
-														<p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
-															Equipment & Facilities
-														</p>
-														<div className="mt-2 flex flex-wrap gap-1">
-															{room.equipment.map((eq) => (
-																<span
-																	key={eq}
-																	className="rounded-md bg-zinc-100 px-2 py-0.5 text-[11px] text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
-																>
-																	✓ {eq}
-																</span>
-															))}
-														</div>
-													</div>
+													<p className="mt-3 text-sm text-zinc-600 dark:text-zinc-400">
+														{room.description}
+													</p>
 												</div>
 
 												<div className="mt-5 flex items-center justify-between border-t border-zinc-100 pt-3 text-xs dark:border-white/5">
-													<span className="text-[11px] text-zinc-400">ID: {room.id}</span>
+													<span className="text-[11px] text-zinc-400">ID: {room["room-id"]}</span>
 													<div className="flex items-center gap-1.5">
 														<button
 															type="button"
@@ -1983,14 +1763,6 @@ export default function AdminDashboardPage() {
 															title="Edit room specs"
 														>
 															<Edit3 className="h-4 w-4" />
-														</button>
-														<button
-															type="button"
-															onClick={() => handleDeleteRoom(room)}
-															className="rounded-lg p-1.5 text-zinc-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
-															title="Delete or deactivate room"
-														>
-															<Trash2 className="h-4 w-4" />
 														</button>
 													</div>
 												</div>
@@ -2585,7 +2357,7 @@ export default function AdminDashboardPage() {
 								</div>
 								<div>
 									<h3 className="text-lg font-bold">
-										{roomModalMode === "create" ? "Add Defense Room" : "Edit Room Record"}
+										Edit Room Record
 									</h3>
 									<p className="text-xs text-zinc-500">Configure venue details and availability</p>
 								</div>
@@ -2651,84 +2423,6 @@ export default function AdminDashboardPage() {
 								</div>
 							</div>
 
-							<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-								<div>
-									<label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
-										Attendee Capacity <span className="text-red-500">*</span>
-									</label>
-									<input
-										type="number"
-										min={5}
-										max={200}
-										value={roomFormCapacity}
-										onChange={(e) => setRoomFormCapacity(Number(e.target.value))}
-										className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50/50 px-3 text-xs sm:text-sm outline-none focus:border-indigo-600 focus:bg-white dark:border-white/10 dark:bg-zinc-800/50 dark:focus:border-indigo-400"
-									/>
-									{roomFormErrors.capacity && (
-										<p className="mt-1 text-[11px] text-red-500">{roomFormErrors.capacity}</p>
-									)}
-								</div>
-
-								<div>
-									<label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1">
-										Room Status
-									</label>
-									<select
-										value={roomFormStatus}
-										onChange={(e) =>
-											setRoomFormStatus(e.target.value as "Active" | "Maintenance" | "Inactive")
-										}
-										className="h-10 w-full rounded-xl border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-700 outline-none dark:border-white/10 dark:bg-zinc-800 dark:text-zinc-200"
-									>
-										<option value="Active">Active (Bookable)</option>
-										<option value="Maintenance">Maintenance</option>
-										<option value="Inactive">Inactive</option>
-									</select>
-								</div>
-							</div>
-
-							<div>
-								<div className="flex items-center justify-between mb-1.5">
-									<label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300">
-										Equipment & Amenities <span className="text-red-500">*</span>
-									</label>
-									<span className="text-[11px] text-zinc-400">
-										{roomFormEquipment.length} selected
-									</span>
-								</div>
-								<div className="grid grid-cols-2 gap-2">
-									{standardAmenities.map((amenity) => {
-										const isSelected = roomFormEquipment.includes(amenity);
-										return (
-											<button
-												type="button"
-												key={amenity}
-												onClick={() => toggleEquipmentAmenity(amenity)}
-												className={`flex items-center gap-2 rounded-lg border p-2 text-left text-xs transition ${
-													isSelected
-														? "border-indigo-600 bg-indigo-50/50 font-bold text-indigo-700 dark:border-indigo-400 dark:bg-indigo-950/40 dark:text-indigo-300"
-														: "border-zinc-200 text-zinc-600 hover:bg-zinc-50 dark:border-white/10 dark:text-zinc-300 dark:hover:bg-zinc-800"
-												}`}
-											>
-												<div
-													className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
-														isSelected
-															? "border-indigo-600 bg-indigo-600 text-white"
-															: "border-zinc-300"
-													}`}
-												>
-													{isSelected && <Check className="h-3 w-3 stroke-[3]" />}
-												</div>
-												<span className="truncate">{amenity}</span>
-											</button>
-										);
-									})}
-								</div>
-								{roomFormErrors.equipment && (
-									<p className="mt-1 text-[11px] text-red-500">{roomFormErrors.equipment}</p>
-								)}
-							</div>
-
 							<div className="flex items-center justify-end gap-2 pt-3 border-t border-zinc-100 dark:border-white/5">
 								<button
 									type="button"
@@ -2741,7 +2435,7 @@ export default function AdminDashboardPage() {
 									type="submit"
 									className="rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700"
 								>
-									{roomModalMode === "create" ? "Create Room" : "Save Changes"}
+									Save Changes
 								</button>
 							</div>
 						</form>
