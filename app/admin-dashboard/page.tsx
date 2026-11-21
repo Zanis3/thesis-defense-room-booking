@@ -928,25 +928,12 @@ export default function AdminDashboardPage() {
 				)
 			);
 
-			setAuditLogs((prev) => [
-				{
-					id: `AUD-${Date.now().toString().slice(-4)}`,
-					timestamp: "Just now",
-					adminName: `${account?.firstName || "System"} ${account?.lastName || "Admin"}`.trim(),
-					action: "Room Updated",
-					target: payload["room-name"],
-					details: "Room details updated.",
-					severity: "info",
-				},
-				...prev,
-			]);
-
 			closeRoomModal();
 
-			Swal.fire({
+			await Swal.fire({
 				icon: "success",
 				title: "Room Updated",
-				text: "Room specifications have been saved successfully.",
+				text: "Room details have been saved successfully.",
 				confirmButtonColor: "#4338ca",
 			});
 		} catch (error) {
@@ -955,7 +942,9 @@ export default function AdminDashboardPage() {
 			Swal.fire({
 				icon: "error",
 				title: "Update Failed",
-				text: "Unable to save room changes. Please try again.",
+				text: error instanceof Error
+					? error.message
+					: "Unable to save room changes.",
 				confirmButtonColor: "#4338ca",
 			});
 		}
@@ -1295,7 +1284,7 @@ export default function AdminDashboardPage() {
 								{adminDataError}
 							</div>
 						)}
-						<section className="mb-6 rounded-3xl border border-indigo-100 bg-gradient-to-br from-indigo-700 via-indigo-800 to-indigo-900 p-6 text-white shadow-md dark:border-white/10 sm:p-8">
+						<section className="mb-6 rounded-3xl border border-indigo-100 bg-linear-to-br from-indigo-700 via-indigo-800 to-indigo-900 p-6 text-white shadow-md dark:border-white/10 sm:p-8">
 							<div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
 								<div className="max-w-2xl">
 									<div className="mb-2 flex items-center gap-2">

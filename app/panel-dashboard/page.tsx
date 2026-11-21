@@ -754,7 +754,7 @@ export default function PanelDashboardPage() {
 					{/* Main Body Container */}
 					<main className="mx-auto max-w-7xl px-4 py-6 sm:px-8 sm:py-8">
 						{/* Welcome Banner / Overview Stats */}
-						<section className="mb-6 rounded-3xl border border-indigo-100 bg-gradient-to-br from-indigo-700 via-indigo-800 to-indigo-900 p-6 text-white shadow-md dark:border-white/10 sm:p-8">
+						<section className="mb-6 rounded-3xl border border-indigo-100 bg-linear-to-br from-indigo-700 via-indigo-800 to-indigo-900 p-6 text-white shadow-md dark:border-white/10 sm:p-8">
 							<div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
 								<div className="max-w-2xl">
 									<div className="mb-2 flex items-center gap-2">
@@ -1085,7 +1085,7 @@ export default function PanelDashboardPage() {
 																		<span className="flex h-4.5 w-4.5 items-center justify-center rounded-full bg-zinc-200 text-[9px] font-bold dark:bg-zinc-700">
 																			{getInitials(panelist)}
 																		</span>
-																		<span className="truncate max-w-[130px]">{panelist}</span>
+																		<span className="truncate max-w-32.5">{panelist}</span>
 																	</span>
 																);
 															})}

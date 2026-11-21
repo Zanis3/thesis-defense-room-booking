@@ -190,23 +190,31 @@ export async function updateUserRole(userId: string, role: string) {
 }
 
 // admin: update room
-export async function updateRoom(roomId: string, data: any) {
-  const response = await fetch(`${API_URL}/rooms/${roomId}`, {
-    method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    credentials: "include",
-    body: JSON.stringify(data),
-  });
+export async function updateRoom(
+    roomId: string,
+    data: {
+        "room-name": string;
+        building: string;
+        floor: string;
+        description: string;
+    }
+) {
+    const response = await fetch(`${API_URL}/rooms/${encodeURIComponent(roomId)}`, {
+        method: "PATCH",
+        headers: {
+            "Content-Type": "application/json",
+        },
+        credentials: "include",
+        body: JSON.stringify(data),
+    });
 
-  const result = await response.json();
+    const result = await response.json();
 
-  if (!response.ok) {
-    throw new Error(result.message || "Failed to update room");
-  }
+    if (!response.ok) {
+        throw new Error(result.message || "Failed to update room.");
+    }
 
-  return result;
+    return result;
 }
 
 // secretary: get all reservations
