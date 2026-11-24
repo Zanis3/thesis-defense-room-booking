@@ -151,7 +151,6 @@ export async function createReservation(payload: {
 }
 
 // Update reservation
-
 export async function updateReservation(
     reservationId: string,
     payload: {
@@ -187,6 +186,27 @@ export async function updateReservation(
     }
 
     return result;
+}
+
+// Delete reservation
+export async function deleteReservation(reservationId: string) {
+  const response = await fetch(
+    `${API_URL}/reservations/${encodeURIComponent(reservationId)}`,
+    {
+      method: "DELETE",
+      credentials: "include",
+    }
+  );
+
+  const result = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(
+      result.message || "Failed to delete reservation."
+    );
+  }
+
+  return result;
 }
 
 // group leader: get the current user's reservations

@@ -6,7 +6,7 @@ import { Search } from "lucide-react";
 import Swal from "sweetalert2";
 import "sweetalert2/dist/sweetalert2.min.css";
 
-import { getCurrentAccount, logoutAccount, getRooms, getPanelMembers, createReservation, getMyReservations, updateReservation } from "@/lib/api";
+import { getCurrentAccount, logoutAccount, getRooms, getPanelMembers, createReservation, getMyReservations, updateReservation, deleteReservation } from "@/lib/api";
 
 interface Panelist {
 	name: string;
@@ -506,44 +506,48 @@ export default function UserDashboardPage() {
 		}
 	}
 
-	function handleDeleteReservation(reservation: Reservation) {
-		if (reservation.status !== "Pending") {
-			Swal.fire({
-				icon: "info",
-				title: "Cannot Delete Approved Booking",
-				text: "This defense room reservation is already approved and locked. To change or cancel it, please contact the department coordinator directly.",
-				confirmButtonColor: "#4f46e5",
-			});
-			return;
-		}
-
-		Swal.fire({
-			title: "Cancel Reservation?",
-			html: `
-				<p class="text-sm text-zinc-600">Are you sure you want to delete the pending reservation for <b>${reservation.room}</b> on <b>${formatDate(reservation.defenseDate)}</b>?</p>
-				<p class="text-xs text-red-500 mt-2">This pending request will be permanently removed.</p>
-			`,
+	async function handleDeleteReservation(reservation: Reservation) {
+		const confirmation = await Swal.fire({
+			title: "Delete Reservation?",
+			text: `Are you sure you want to delete the reservation for ${reservation.groupName}? This action cannot be undone.`,
 			icon: "warning",
 			showCancelButton: true,
-			confirmButtonColor: "#ef4444",
-			cancelButtonColor: "#64748b",
-			confirmButtonText: "Yes, delete request",
-			cancelButtonText: "Keep reservation",
-			reverseButtons: true,
-		}).then((result) => {
-			if (result.isConfirmed) {
-				setReservations((prev) => prev.filter((r) => r.id !== reservation.id));
-				if (viewingReservation?.id === reservation.id) {
-					setViewingReservation(null);
-				}
-				Swal.fire({
-					icon: "success",
-					title: "Reservation Deleted",
-					text: "Your pending reservation request has been cancelled.",
-					confirmButtonColor: "#4f46e5",
-				});
-			}
+			confirmButtonText: "Yes, delete it",
+			cancelButtonText: "Cancel",
+			confirmButtonColor: "#dc2626",
 		});
+
+		if (!confirmation.isConfirmed) return;
+
+		try {
+			await deleteReservation(reservation.id);
+
+			// Refresh the reservation list from DynamoDB.
+			const items = await getMyReservations();
+			setReservations(items.map(mapReservationRecord));
+
+			// Close the details modal if this reservation is currently open.
+			if (viewingReservation?.id === reservation.id) {
+			setViewingReservation(null);
+			}
+
+			await Swal.fire({
+			icon: "success",
+			title: "Reservation Deleted",
+			text: "Your reservation has been successfully deleted.",
+			});
+		} catch (error) {
+			console.error("Delete reservation error:", error);
+
+			await Swal.fire({
+			icon: "error",
+			title: "Deletion Failed",
+			text:
+				error instanceof Error
+				? error.message
+				: "Unable to delete the reservation.",
+			});
+		}
 	}
 
 	async function handleLogout() {
