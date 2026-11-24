@@ -150,6 +150,45 @@ export async function createReservation(payload: {
     return result;
 }
 
+// Update reservation
+
+export async function updateReservation(
+    reservationId: string,
+    payload: {
+        groupNumber: string;
+        groupName: string;
+        section: string;
+        thesisTitle: string;
+        roomId: string;
+        defenseDate: string;
+        startTime: string;
+        endTime: string;
+        panelMembers: string[];
+    }
+) {
+    const response = await fetch(
+        `${API_URL}/reservations/${encodeURIComponent(reservationId)}`,
+        {
+            method: "PATCH",
+            credentials: "include",
+            headers: {
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify(payload),
+        }
+    );
+
+    const result = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+        throw new Error(
+            result.message || "Failed to update reservation."
+        );
+    }
+
+    return result;
+}
+
 // group leader: get the current user's reservations
 export async function getMyReservations() {
   const response = await fetch(`${API_URL}/reservations`, {

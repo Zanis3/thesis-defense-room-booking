@@ -6,7 +6,7 @@ import { Search } from "lucide-react";
 import Swal from "sweetalert2";
 import "sweetalert2/dist/sweetalert2.min.css";
 
-import { getCurrentAccount, logoutAccount, getRooms, getPanelMembers, createReservation, getMyReservations } from "@/lib/api";
+import { getCurrentAccount, logoutAccount, getRooms, getPanelMembers, createReservation, getMyReservations, updateReservation } from "@/lib/api";
 
 interface Panelist {
 	name: string;
@@ -28,6 +28,7 @@ interface Reservation {
     groupName: string;
     groupSection: string;
     defenseDate: string;
+	roomId: string;
     room: string;
     timeSlot: string;
     thesisTitle: string;
@@ -79,7 +80,8 @@ function mapReservationRecord(item: any): Reservation {
 		groupName: item.groupName || "",
 		groupSection: item.section || "",
 		defenseDate: item.defenseDate,
-		room: item.room || item.roomName || item.roomId,
+		roomId: item.roomId || "",
+		room: item.roomName || item.room || item.roomId || "",
 		timeSlot: item.timeSlot || "",
 		thesisTitle: item.thesisTitle || "",
 		panelists: item.panelists || item.panelMembers || [],
@@ -352,27 +354,39 @@ export default function UserDashboardPage() {
 	function openEditModal(reservation: Reservation) {
 		setFormMode("edit");
 		setEditingReservationId(reservation.id);
+
 		setFormGroupNumber(reservation.groupNumber);
 		setFormGroupName(reservation.groupName);
 		setFormSection(reservation.groupSection);
 		setFormDate(reservation.defenseDate);
-		setFormRoom(reservation.room);
+
+		const matchedRoom = rooms.find(
+			(room) =>
+				room["room-id"] === reservation.roomId ||
+				room["room-name"] === reservation.room ||
+				room["room-id"] === reservation.room
+		);
+
+		setFormRoom(matchedRoom?.["room-id"] || "");
+
 		setFormTimeSlot(reservation.timeSlot);
 		setFormThesisTitle(reservation.thesisTitle);
 
 		setFormSelectedPanelists(
 			panelAccounts
-				.filter((panelist) =>
-					reservation.panelists.includes(panelist.email) ||
-					reservation.panelists.includes(
-						`${panelist.firstName} ${panelist.lastName}`
-					)
+				.filter(
+					(panelist) =>
+						reservation.panelists.includes(panelist.email) ||
+						reservation.panelists.includes(
+							`${panelist.firstName} ${panelist.lastName}`
+						)
 				)
 				.map((panelist) => panelist.email)
 		);
 
 		setFormErrors({});
 		setIsFormModalOpen(true);
+
 		if (viewingReservation) {
 			setViewingReservation(null);
 		}
@@ -430,7 +444,8 @@ export default function UserDashboardPage() {
 			return;
 		}
 
-		if (formMode === "create") {
+
+		if (formMode === "create" || formMode === "edit") {
 			try {
 				const { startTime, endTime } = getTimeRange(formTimeSlot);
 
@@ -444,75 +459,50 @@ export default function UserDashboardPage() {
 					startTime,
 					endTime,
 					panelMembers: formSelectedPanelists,
-				}
+				};
 
-				await createReservation(payload);
+				if (formMode === "create") {
+					await createReservation(payload);
+				} else {
+					if (!editingReservationId) {
+						throw new Error("Reservation ID is missing.");
+					}
 
-				// Refresh the reservations table from DynamoDB.
-				try {
-					const records = await getMyReservations();
-					setReservations(records.map(mapReservationRecord));
-				} catch (refreshError) {
-					console.error("Reservation was submitted, but the list could not refresh:", refreshError);
+					await updateReservation(editingReservationId, payload);
 				}
 
 				closeFormModal();
 
+				await getMyReservations().then((items) => {
+					setReservations(items.map(mapReservationRecord));
+				});
+
 				await Swal.fire({
 					icon: "success",
-            		title: "Reservation Submitted!",
-					html: `
-						<div class="text-left space-y-2 text-sm text-zinc-600">
-							<p>Your defense reservation request has been submitted successfully.</p>
-							<div class="rounded-lg bg-zinc-100 p-3 mt-2 text-xs text-zinc-700">
-								<p><b>Room:</b> ${formRoom}</p>
-								<p><b>Date:</b> ${formatDate(formDate)}</p>
-								<p><b>Time:</b> ${formTimeSlot}</p>
-								<p><b>Status:</b> <span class="text-amber-600 font-semibold">Pending</span></p>
-							</div>
-						</div>
-					`,
+					title: formMode === "create"
+						? "Reservation Submitted!"
+						: "Reservation Updated!",
+					text: formMode === "create"
+						? "Your reservation request has been submitted successfully."
+						: "Your reservation request has been updated successfully.",
 					confirmButtonText: "OK",
 					confirmButtonColor: "#4f46e5",
-				})
+				});
+
 			} catch (error) {
 				console.error("Reservation submission failed:", error);
 
 				await Swal.fire({
 					icon: "error",
-					title: "Submission Failed",
+					title: formMode === "create"
+						? "Submission Failed"
+						: "Update Failed",
 					text: error instanceof Error
 						? error.message
-						: "Something went wrong while submitting your reservation.",
+						: "Something went wrong. Please try again.",
 					confirmButtonColor: "#4f46e5",
-				})
+				});
 			}
-		} else if (formMode === "edit" && editingReservationId) {
-			setReservations((prev) =>
-				prev.map((r) =>
-					r.id === editingReservationId
-						? {
-								...r,
-								groupNumber: formGroupNumber.trim(),
-								groupName: formGroupName.trim(),
-								defenseDate: formDate,
-								room: formRoom,
-								timeSlot: formTimeSlot,
-								thesisTitle: formThesisTitle.trim() || r.thesisTitle,
-								panelists: formSelectedPanelists,
-								submittedAt: "Updated just now",
-							}
-						: r,
-				),
-			);
-			closeFormModal();
-
-			Swal.fire({
-				icon: "success",
-				title: "Reservation Updated",
-				text: "Your reservation details have been successfully modified.",
-				confirmButtonColor: "#4f46e5",
-			});
 		}
 	}
 
@@ -556,7 +546,6 @@ export default function UserDashboardPage() {
 		});
 	}
 
-	
 	async function handleLogout() {
 		const result = await Swal.fire({
 			title: "Log out?",
