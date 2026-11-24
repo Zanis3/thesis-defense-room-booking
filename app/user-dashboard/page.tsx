@@ -6,7 +6,7 @@ import { Search } from "lucide-react";
 import Swal from "sweetalert2";
 import "sweetalert2/dist/sweetalert2.min.css";
 
-import { getCurrentAccount, logoutAccount, getRooms, getPanelMembers, createReservation } from "@/lib/api";
+import { getCurrentAccount, logoutAccount, getRooms, getPanelMembers, createReservation, getMyReservations } from "@/lib/api";
 
 interface Panelist {
 	name: string;
@@ -23,9 +23,10 @@ interface PanelAccount {
 
 interface Reservation {
     id: string;
+	groupLeaderName: string;
     groupNumber: string;
     groupName: string;
-    section: string;
+    groupSection: string;
     defenseDate: string;
     room: string;
     timeSlot: string;
@@ -69,6 +70,31 @@ function formatDate(dateStr: string) {
 		return dateStr;
 	}
 }
+
+function mapReservationRecord(item: any): Reservation {
+	return {
+		id: item.id || item.reservationId,
+		groupLeaderName: item.groupLeaderName || "",
+		groupNumber: item.groupNumber || "",
+		groupName: item.groupName || "",
+		groupSection: item.section || "",
+		defenseDate: item.defenseDate,
+		room: item.room || item.roomName || item.roomId,
+		timeSlot: item.timeSlot || "",
+		thesisTitle: item.thesisTitle || "",
+		panelists: item.panelists || item.panelMembers || [],
+		status: item.status?.toUpperCase() === "APPROVED" ? "Approved" : "Pending",
+		submittedAt: item.submittedAt
+			? new Date(item.submittedAt).toLocaleDateString("en-US", {
+					month: "short",
+					day: "numeric",
+					year: "numeric",
+				})
+			: "Unknown",
+		notes: item.notes,
+	};
+}
+
 
 function getLocalDateString(date = new Date()): string {
 	const year = date.getFullYear();
@@ -245,6 +271,39 @@ export default function UserDashboardPage() {
 		loadPanelAccounts();
 	}, []);
 
+	useEffect(() => {
+		if (account?.role !== "GROUP_LEADER") return;
+
+		let cancelled = false;
+
+		async function loadReservations() {
+			try {
+				const records = await getMyReservations();
+
+				if (cancelled) return;
+
+				setReservations(records.map(mapReservationRecord));
+			} catch (error) {
+				if (cancelled) return;
+
+				console.error("Failed to load reservations:", error);
+				Swal.fire({
+					icon: "error",
+					title: "Unable to Load Reservations",
+					text: error instanceof Error
+						? error.message
+						: "Please try again later.",
+				});
+			}
+		}
+
+		loadReservations();
+
+		return () => {
+			cancelled = true;
+		};
+	}, [account?.role]);
+
 	// Open create modal if URL hash is #new-request
 	useEffect(() => {
 		const handleHash = () => {
@@ -295,7 +354,7 @@ export default function UserDashboardPage() {
 		setEditingReservationId(reservation.id);
 		setFormGroupNumber(reservation.groupNumber);
 		setFormGroupName(reservation.groupName);
-		setFormSection(reservation.section);
+		setFormSection(reservation.groupSection);
 		setFormDate(reservation.defenseDate);
 		setFormRoom(reservation.room);
 		setFormTimeSlot(reservation.timeSlot);
@@ -387,9 +446,17 @@ export default function UserDashboardPage() {
 					panelMembers: formSelectedPanelists,
 				}
 
-				const result = await createReservation(payload);
+				await createReservation(payload);
 
-        		closeFormModal();
+				// Refresh the reservations table from DynamoDB.
+				try {
+					const records = await getMyReservations();
+					setReservations(records.map(mapReservationRecord));
+				} catch (refreshError) {
+					console.error("Reservation was submitted, but the list could not refresh:", refreshError);
+				}
+
+				closeFormModal();
 
 				await Swal.fire({
 					icon: "success",
@@ -410,6 +477,15 @@ export default function UserDashboardPage() {
 				})
 			} catch (error) {
 				console.error("Reservation submission failed:", error);
+
+				await Swal.fire({
+					icon: "error",
+					title: "Submission Failed",
+					text: error instanceof Error
+						? error.message
+						: "Something went wrong while submitting your reservation.",
+					confirmButtonColor: "#4f46e5",
+				})
 			}
 		} else if (formMode === "edit" && editingReservationId) {
 			setReservations((prev) =>
@@ -1419,7 +1495,9 @@ export default function UserDashboardPage() {
 									{viewingReservation.thesisTitle}
 								</p>
 								<p className="mt-1 text-xs text-zinc-500">
-									Group: <b>{viewingReservation.groupNumber} · {viewingReservation.groupName}</b> · Group Leader: <b>Jordan Lee</b>
+									Group: <b>{viewingReservation.groupNumber} · {viewingReservation.groupName}</b>
+									{" · "}Section: <b>{viewingReservation.groupSection || "Not specified"}</b>
+									{" · "}Group Leader: <b>{viewingReservation.groupLeaderName || "Unknown"}</b>
 								</p>
 							</div>
 

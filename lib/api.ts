@@ -118,7 +118,7 @@ export async function logoutAccount() {
 
 // RESERVATIONS
 
-// create reservation
+// Create reservation
 export async function createReservation(payload: {
     groupNumber: string;
     groupName: string;
@@ -139,14 +139,33 @@ export async function createReservation(payload: {
         body: JSON.stringify(payload),
     });
 
-    const result = await response.json();
+    const result = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-        throw new Error(result.message || "Failed to submit reservation.");
+        throw new Error(
+            result.message || "Failed to submit reservation."
+        );
     }
 
     return result;
 }
+
+// group leader: get the current user's reservations
+export async function getMyReservations() {
+  const response = await fetch(`${API_URL}/reservations`, {
+    method: "GET",
+    credentials: "include",
+  });
+
+  const result = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(result.message || "Failed to retrieve your reservations.");
+  }
+
+  return result.reservations || [];
+}
+
 
 // fetch stats admin
 export interface AdminDashboardData {
