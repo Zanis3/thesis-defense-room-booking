@@ -361,6 +361,23 @@ export async function getReservations() {
   return response.json();
 }
 
+// Secretary: get all reservations
+export async function getAllReservations() {
+    const response = await fetch(`${API_URL}/admin/reservations`, {
+        credentials: "include",
+    });
+
+    const result = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+        throw new Error(
+            result.message || "Failed to retrieve all reservations."
+        );
+    }
+
+    return result;
+}
+
 // secretary: approve reservation
 export async function approveReservation(reservationId: string, remarks?: string) {
   const response = await fetch(`${API_URL}/reservations/${reservationId}/approve`, {

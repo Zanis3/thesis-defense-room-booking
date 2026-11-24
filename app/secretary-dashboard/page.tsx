@@ -6,33 +6,20 @@ import {
 	Search,
 	Calendar,
 	Clock,
-	MapPin,
-	Users,
-	BookOpen,
 	RefreshCw,
 	CheckCircle2,
 	XCircle,
-	AlertCircle,
 	CalendarClock,
 	SlidersHorizontal,
 	ChevronRight,
 	X,
 	Menu,
-	Filter,
 	Eye,
 	Building2,
 	Sparkles,
 	LogOut,
 	ShieldCheck,
 	Check,
-	MessageSquare,
-	ArrowRight,
-	FileText,
-	Download,
-	CalendarDays,
-	Layers,
-	ListFilter,
-	History,
 } from "lucide-react";
 import Swal from "sweetalert2";
 import "sweetalert2/dist/sweetalert2.min.css";
@@ -41,7 +28,7 @@ import {
 	getCurrentAccount,
 	logoutAccount,
 	getRooms,
-	getReservations,
+	getAllReservations,
 	approveReservation as apiApproveReservation,
 	rejectReservation as apiRejectReservation,
 	rescheduleReservation as apiRescheduleReservation,
@@ -51,9 +38,10 @@ export type ReservationStatus = "Pending" | "Approved" | "Rescheduled" | "Reject
 
 export interface ReservationRequest {
 	id: string;
+	groupLeaderName: string;
 	groupNumber: string;
 	groupName: string;
-	proponents: string[];
+	section: string;
 	thesisTitle: string;
 	defenseDate: string; // YYYY-MM-DD
 	timeSlot: string; // e.g. "1:00 PM – 2:00 PM"
@@ -74,101 +62,6 @@ const standardTimeSlots = [
 	"1:00 PM – 2:00 PM",
 	"2:00 PM – 3:00 PM",
 	"3:00 PM – 4:00 PM",
-];
-
-const defaultInitialReservations: ReservationRequest[] = [
-	{
-		id: "DEF-2026-101",
-		groupNumber: "Group 1",
-		groupName: "Smart Campus Team",
-		proponents: ["Alex Rivera", "Carla Domingo", "Ethan Kyle Soriano"],
-		thesisTitle: "AI-Powered Smart Campus Traffic Management & Resource Allocation",
-		defenseDate: "2026-11-28",
-		timeSlot: "1:00 PM – 2:00 PM",
-		room: "Thesis Room B",
-		panelists: ["Dr. Maria Santos", "Prof. Daniel Reyes"],
-		status: "Pending",
-		submittedAt: "Nov 18, 2026",
-		notes: "Group proposal submitted for adviser and panel confirmation.",
-	},
-	{
-		id: "DEF-2026-102",
-		groupNumber: "Group 2",
-		groupName: "Blockchain Innovators",
-		proponents: ["Lance Gabriel Gomez", "Patricia Anne Reyes"],
-		thesisTitle: "Blockchain-Based Academic Credential Verification System",
-		defenseDate: "2026-12-04",
-		timeSlot: "2:00 PM – 3:00 PM",
-		room: "Thesis Room A",
-		panelists: ["Dr. Elaine Cruz", "Prof. James Lim", "Dr. Maria Santos"],
-		status: "Pending",
-		submittedAt: "Nov 19, 2026",
-		notes: "Awaiting final room scheduling approval by the college secretary.",
-	},
-	{
-		id: "DEF-2026-098",
-		groupNumber: "Group 3",
-		groupName: "GreenTech Researchers",
-		proponents: ["John Patrick Santos", "Alyssa Reyes", "Carl Vincent Mendoza"],
-		thesisTitle: "Automated IoT Environmental Monitoring for Controlled Agriculture",
-		defenseDate: "2026-12-12",
-		timeSlot: "10:00 AM – 11:00 AM",
-		room: "Conference Room C",
-		panelists: ["Prof. Daniel Reyes", "Dr. Elaine Cruz", "Prof. James Lim"],
-		status: "Approved",
-		submittedAt: "Nov 12, 2026",
-		notes: "Confirmed by College Secretary. Room access pin issued.",
-		secretaryRemarks: "Official defense schedule confirmed by Department Chair. Room access pin 4821 issued.",
-		updatedAt: "Nov 15, 2026",
-	},
-	{
-		id: "DEF-2026-104",
-		groupNumber: "Group 5",
-		groupName: "CyberGuard Solutions",
-		proponents: ["Marcus Daniel Bautista", "Kirsten Joy Dela Cruz", "Nathaniel Ramos"],
-		thesisTitle: "Zero-Trust Security Architecture for Cloud-Native Microservices",
-		defenseDate: "2026-12-14",
-		timeSlot: "1:00 PM – 2:00 PM",
-		room: "Thesis Room A",
-		panelists: ["Dr. Maria Santos", "Prof. Daniel Reyes", "Dr. Elaine Cruz"],
-		status: "Approved",
-		submittedAt: "Nov 16, 2026",
-		notes: "Confirmed. External reviewer joining via hybrid video link.",
-		secretaryRemarks: "Hybrid presentation link verified with IT department. Room A smart screen reserved.",
-		updatedAt: "Nov 17, 2026",
-	},
-	{
-		id: "DEF-2026-095",
-		groupNumber: "Group 6",
-		groupName: "DataMinds Analytics",
-		proponents: ["Christian Paul Diaz", "Hannah Nicole Tan"],
-		thesisTitle: "Automated Sentiment Analysis on Student Course Evaluations",
-		defenseDate: "2026-12-10",
-		timeSlot: "11:00 AM – 12:00 PM",
-		room: "Thesis Room B",
-		panelists: ["Dr. Maria Santos", "Prof. James Lim"],
-		status: "Rescheduled",
-		submittedAt: "Nov 10, 2026",
-		notes: "Rescheduled from Nov 28 to Dec 10 due to Department Faculty Meeting conflict.",
-		secretaryRemarks: "Moved from Nov 28 to Dec 10, 11:00 AM upon adviser request due to College Faculty Assembly.",
-		updatedAt: "Nov 14, 2026",
-	},
-	{
-		id: "DEF-2026-089",
-		groupNumber: "Group 9",
-		groupName: "CloudOps Research Group",
-		proponents: ["Kenneth Jay Ramos"],
-		thesisTitle: "Serverless Microservice Cost Optimization Under Dynamic Workloads",
-		defenseDate: "2026-11-20",
-		timeSlot: "9:00 AM – 10:00 AM",
-		room: "Conference Room C",
-		panelists: ["Prof. Daniel Reyes"],
-		status: "Rejected",
-		submittedAt: "Nov 08, 2026",
-		notes: "Defense rejected due to incomplete panelist endorsement.",
-		secretaryRemarks: "Adviser manuscript approval sheet was missing required signatures. Please secure endorsement and resubmit.",
-		updatedAt: "Nov 09, 2026",
-	},
 ];
 
 function formatDate(dateStr: string): string {
@@ -199,6 +92,70 @@ function getInitials(name: string): string {
 		.toUpperCase();
 }
 
+function formatTime(time: string): string {
+    if (!time) return "";
+
+    const [hours, minutes] = time.split(":").map(Number);
+    const period = hours >= 12 ? "PM" : "AM";
+    const displayHour = hours % 12 || 12;
+
+    return `${displayHour}:${String(minutes).padStart(2, "0")} ${period}`;
+}
+
+function formatSubmittedDate(dateString: string): string {
+    if (!dateString) return "Unknown";
+
+    const date = new Date(dateString);
+
+    if (Number.isNaN(date.getTime())) {
+        return dateString;
+    }
+
+    return date.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+    });
+}
+
+function mapReservationRecord(record: any): ReservationRequest {
+    const statusMap: Record<string, ReservationStatus> = {
+        PENDING: "Pending",
+        APPROVED: "Approved",
+        RESCHEDULED: "Rescheduled",
+        REJECTED: "Rejected",
+    };
+
+    return {
+        id: record.reservationId,
+		groupLeaderName: record.groupLeaderName || "Unknown Group Leader",
+        groupNumber: record.groupNumber || "Not provided",
+        groupName: record.groupName || "Unnamed Group",
+		section: record.section || "Unknown Section",
+
+        // These fields are not currently stored by the reservation Lambda.
+
+        thesisTitle: record.thesisTitle || "Untitled Thesis",
+        defenseDate: record.defenseDate || "",
+
+        timeSlot: `${formatTime(record.startTime)} – ${formatTime(record.endTime)}`,
+
+        room: record.roomName || record.roomId || "Unassigned",
+
+        // The database currently stores panel member emails.
+        panelists: Array.isArray(record.panelMembers)
+            ? record.panelMembers
+            : [],
+
+        status: statusMap[record.status] || "Pending",
+        submittedAt: formatSubmittedDate(record.submittedAt),
+
+        // These fields will be populated when the Secretary actions are connected.
+        notes: "",
+        secretaryRemarks: record.secretaryRemarks || "",
+    };
+}
+
 export default function SecretaryDashboardPage() {
 	const router = useRouter();
 
@@ -211,10 +168,11 @@ export default function SecretaryDashboardPage() {
 	const [activeNavTab, setActiveNavTab] = useState<"requests" | "official-schedule" | "rooms">("requests");
 
 	// Reservations State
-	const [reservations, setReservations] = useState<ReservationRequest[]>(defaultInitialReservations);
+	const [reservations, setReservations] = useState<ReservationRequest[]>([]);
 	const [rooms, setRooms] = useState<any[]>([]);
 	const [isRefreshing, setIsRefreshing] = useState(false);
-	const [lastUpdated, setLastUpdated] = useState<string>("Just now");
+	const [loadError, setLoadError] = useState("");
+	const [lastUpdated, setLastUpdated] = useState<string>("");
 
 	// Filters (SEC-05)
 	const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -266,47 +224,79 @@ export default function SecretaryDashboardPage() {
 	// 2. Load Rooms & Reservations
 	async function loadAllData(showToast = false) {
 		setIsRefreshing(true);
+		setLoadError("");
+
 		try {
-			// Load rooms
-			try {
-				const roomData = await getRooms();
-				if (roomData && Array.isArray(roomData.rooms) && roomData.rooms.length > 0) {
-					setRooms(roomData.rooms);
+			// Load reservations independently.
+			const reservationPromise = getAllReservations();
+
+			// Load rooms independently.
+			const roomPromise = getRooms();
+
+			const [reservationResult, roomResult] = await Promise.allSettled([
+				reservationPromise,
+				roomPromise,
+			]);
+
+			// Handle reservations.
+			if (reservationResult.status === "fulfilled") {
+				const records = reservationResult.value?.reservations;
+
+				if (Array.isArray(records)) {
+					const mappedReservations = records.map(mapReservationRecord);
+					setReservations(mappedReservations);
+				} else {
+					throw new Error("Invalid reservation response from the server.");
 				}
-			} catch {
-				console.log("Using room records from fallback state.");
+			} else {
+				console.error("Failed to load reservations:", reservationResult.reason);
+				setLoadError(
+					reservationResult.reason instanceof Error
+						? reservationResult.reason.message
+						: "Failed to retrieve reservations."
+				);
 			}
 
-			// Load reservations
-			try {
-				const resData = await getReservations();
-				if (resData && (Array.isArray(resData.reservations) || Array.isArray(resData.schedule))) {
-					const list = resData.reservations || resData.schedule;
-					if (list.length > 0) {
-						setReservations(list);
-					}
+			// Handle rooms separately.
+			if (roomResult.status === "fulfilled") {
+				const roomRecords = roomResult.value?.rooms;
+
+				if (Array.isArray(roomRecords)) {
+					setRooms(roomRecords);
 				}
-			} catch {
-				console.log("Using initial reservation records.");
+			} else {
+				console.error("Failed to load rooms:", roomResult.reason);
 			}
 
-			const now = new Date();
-			setLastUpdated(
-				now.toLocaleTimeString("en-US", {
-					hour: "numeric",
-					minute: "2-digit",
-					hour12: true,
-				})
-			);
+			if (reservationResult.status === "fulfilled") {
+				const now = new Date();
 
-			if (showToast) {
+				setLastUpdated(
+					now.toLocaleTimeString("en-US", {
+						hour: "numeric",
+						minute: "2-digit",
+						hour12: true,
+					})
+				);
+
+				if (showToast) {
+					Swal.fire({
+						toast: true,
+						position: "top-end",
+						icon: "success",
+						title: "Reservation requests refreshed",
+						showConfirmButton: false,
+						timer: 2000,
+					});
+				}
+			} else if (showToast) {
 				Swal.fire({
 					toast: true,
 					position: "top-end",
-					icon: "success",
-					title: "Reservation requests refreshed",
+					icon: "error",
+					title: "Failed to refresh reservations",
 					showConfirmButton: false,
-					timer: 2000,
+					timer: 2500,
 				});
 			}
 		} finally {
@@ -357,13 +347,19 @@ export default function SecretaryDashboardPage() {
 	// Distinct rooms
 	const availableRoomNames = useMemo(() => {
 		const roomSet = new Set<string>();
-		rooms.forEach((r) => {
-			if (r.name) roomSet.add(r.name);
-			if (r.roomName) roomSet.add(r.roomName);
+
+		rooms.forEach((room) => {
+			if (room["room-name"]) {
+				roomSet.add(room["room-name"]);
+			}
 		});
-		reservations.forEach((r) => {
-			if (r.room) roomSet.add(r.room);
+
+		reservations.forEach((reservation) => {
+			if (reservation.room) {
+				roomSet.add(reservation.room);
+			}
 		});
+
 		return Array.from(roomSet);
 	}, [rooms, reservations]);
 
@@ -632,10 +628,9 @@ export default function SecretaryDashboardPage() {
 				const matchGroup = r.groupName.toLowerCase().includes(q) || r.groupNumber.toLowerCase().includes(q);
 				const matchRoom = r.room.toLowerCase().includes(q);
 				const matchId = r.id.toLowerCase().includes(q);
-				const matchProponent = r.proponents.some((p) => p.toLowerCase().includes(q));
 				const matchPanelist = r.panelists.some((p) => p.toLowerCase().includes(q));
 
-				if (!matchTitle && !matchGroup && !matchRoom && !matchId && !matchProponent && !matchPanelist) {
+				if (!matchTitle && !matchGroup && !matchRoom && !matchId && !matchPanelist) {
 					return false;
 				}
 			}
@@ -1130,6 +1125,22 @@ export default function SecretaryDashboardPage() {
 									</div>
 								</div>
 
+								{loadError && (
+									<div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
+										<div className="flex items-center justify-between gap-3">
+											<p>{loadError}</p>
+
+											<button
+												type="button"
+												onClick={() => loadAllData(true)}
+												className="shrink-0 font-semibold underline"
+											>
+												Retry
+											</button>
+										</div>
+									</div>
+								)}
+
 								{/* Count Indicator */}
 								<div className="flex items-center justify-between px-1">
 									<p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
@@ -1207,9 +1218,6 @@ export default function SecretaryDashboardPage() {
 																	</div>
 																	<p className="mt-1 font-semibold text-zinc-900 dark:text-zinc-100 line-clamp-1">
 																		{item.thesisTitle}
-																	</p>
-																	<p className="text-xs text-zinc-400 line-clamp-1">
-																		Proponents: {item.proponents.join(", ")}
 																	</p>
 																</td>
 
@@ -1305,92 +1313,42 @@ export default function SecretaryDashboardPage() {
 						{/* ========================================================= */}
 						{/* ROOMS & VENUES OVERVIEW (SEC-14)                          */}
 						{/* ========================================================= */}
-						{activeNavTab === "rooms" && (
-							<div className="space-y-4">
-								<div className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-white/10 dark:bg-zinc-900 shadow-xs">
-									<h3 className="text-base font-bold sm:text-lg">Available Defense Venues & Specifications</h3>
-									<p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-										Official list of rooms available for scheduling defenses, location details, and capacity.
+						<div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+							{rooms.map((room) => (
+								<div
+									key={room["room-id"]}
+									className="rounded-2xl border border-zinc-200 bg-zinc-50 p-5 dark:border-white/10 dark:bg-zinc-800"
+								>
+									<div className="flex items-center justify-between gap-2">
+										<h4 className="font-bold text-zinc-900 dark:text-zinc-100">
+											{room["room-name"]}
+										</h4>
+
+										<span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+											Available
+										</span>
+									</div>
+
+									<p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+										{room.building} · {room.floor}
 									</p>
 
-									<div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-										{[
-											{
-												name: "Thesis Room A",
-												building: "Administration Building",
-												floor: "3rd Floor, Room 304",
-												capacity: "20 Attendees",
-												equipment: ["Interactive Smart Screen", "Dual HDMI Hub", "Conference Speakerphone", "Air Conditioning"],
-												status: "Active",
-											},
-											{
-												name: "Thesis Room B",
-												building: "Engineering Building",
-												floor: "4th Floor, Room 412",
-												capacity: "18 Attendees",
-												equipment: ["Overhead Projector", "Display Podium", "Wireless Mic System", "Air Conditioning"],
-												status: "Active",
-											},
-											{
-												name: "Conference Room C",
-												building: "Science & Technology Hall",
-												floor: "2nd Floor, Room 208",
-												capacity: "15 Attendees",
-												equipment: ["4K Projector", "HDMI & USB-C Display", "Hi-Fi Audio & Lapel Mics", "Air Conditioning"],
-												status: "Active",
-											},
-											{
-												name: "Seminar Hall 1",
-												building: "Main Academic Building",
-												floor: "1st Floor, Room 102",
-												capacity: "50 Attendees",
-												equipment: ["Motorized Screen", "Dual Projectors", "Sound System", "Stage Lighting", "Air Conditioning"],
-												status: "Maintenance",
-											},
-										].map((v) => (
-											<div
-												key={v.name}
-												className="rounded-2xl border border-zinc-200 bg-zinc-50 p-5 dark:border-white/10 dark:bg-zinc-800"
-											>
-												<div className="flex items-center justify-between">
-													<h4 className="font-bold text-zinc-900 dark:text-zinc-100">{v.name}</h4>
-													<span
-														className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-															v.status === "Active"
-																? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
-																: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300"
-														}`}
-													>
-														{v.status}
-													</span>
-												</div>
-												<p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-													{v.building} · {v.floor}
-												</p>
-												<p className="mt-3 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
-													Capacity: {v.capacity}
-												</p>
-												<div className="mt-3">
-													<p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-														Equipment Amenities:
-													</p>
-													<div className="mt-1.5 flex flex-wrap gap-1">
-														{v.equipment.map((eq) => (
-															<span
-																key={eq}
-																className="rounded bg-white px-2 py-0.5 text-[10px] text-zinc-700 shadow-2xs dark:bg-zinc-700 dark:text-zinc-200"
-															>
-																✓ {eq}
-															</span>
-														))}
-													</div>
-												</div>
-											</div>
-										))}
-									</div>
+									<p className="mt-3 text-xs text-zinc-600 dark:text-zinc-300">
+										{room.description}
+									</p>
+
+									<p className="mt-3 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+										Room ID: {room["room-id"]}
+									</p>
 								</div>
-							</div>
-						)}
+							))}
+
+							{rooms.length === 0 && (
+								<p className="col-span-full py-8 text-center text-sm text-zinc-500">
+									No room records available.
+								</p>
+							)}
+						</div>
 					</main>
 				</div>
 			</div>
@@ -1453,7 +1411,10 @@ export default function SecretaryDashboardPage() {
 									{viewingRequest.thesisTitle}
 								</h4>
 								<p className="mt-1 text-xs text-zinc-500">
-									<b>Requesting Group:</b> {viewingRequest.groupNumber} ({viewingRequest.groupName})
+									<b>Requesting Group:</b> {viewingRequest.groupNumber} of {viewingRequest.section} ({viewingRequest.groupName})
+								</p>
+								<p className="mt-1 text-xs text-zinc-500">
+									<b>Group Leader:</b> {viewingRequest.groupLeaderName}
 								</p>
 							</div>
 
@@ -1476,23 +1437,6 @@ export default function SecretaryDashboardPage() {
 									<p className="text-xs text-zinc-500">
 										Submitted: {viewingRequest.submittedAt}
 									</p>
-								</div>
-							</div>
-
-							{/* Proponents */}
-							<div>
-								<p className="text-xs font-bold uppercase tracking-wider text-zinc-400 mb-2">
-									Proponents
-								</p>
-								<div className="flex flex-wrap gap-1.5">
-									{viewingRequest.proponents.map((p) => (
-										<span
-											key={p}
-											className="rounded-lg bg-zinc-100 px-2.5 py-1 text-xs font-semibold text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200"
-										>
-											{p}
-										</span>
-									))}
 								</div>
 							</div>
 
