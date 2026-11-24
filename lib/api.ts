@@ -13,18 +13,29 @@ export async function getRooms() {
   return response.json();
 }
 
-// schedule
-export async function getSchedule() {
-  const response = await fetch(`${API_URL}/schedule`, {
-    credentials: "include",
-  });
+
+// group leader: get active panel members
+export async function getPanelMembers() {
+  const response = await fetch(
+    `${API_URL}/admin/accounts?role=PANEL_MEMBER`,
+    {
+      method: "GET",
+      credentials: "include",
+    }
+  );
+
+  const result = await response.json();
 
   if (!response.ok) {
-    throw new Error("Failed to retrieve schedule");
+    throw new Error(
+      result.message || "Failed to retrieve panel members"
+    );
   }
 
-  return response.json();
+  return result;
 }
+
+// RBAC
 
 // register
 export async function registerAccount(data: {
@@ -103,6 +114,38 @@ export async function logoutAccount() {
   }
 
   return result;
+}
+
+// RESERVATIONS
+
+// create reservation
+export async function createReservation(payload: {
+    groupNumber: string;
+    groupName: string;
+    section: string;
+    thesisTitle: string;
+    roomId: string;
+    defenseDate: string;
+    startTime: string;
+    endTime: string;
+    panelMembers: string[];
+}) {
+    const response = await fetch(`${API_URL}/reservations`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+            "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+        throw new Error(result.message || "Failed to submit reservation.");
+    }
+
+    return result;
 }
 
 // fetch stats admin

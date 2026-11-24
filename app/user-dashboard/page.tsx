@@ -6,11 +6,7 @@ import { Search } from "lucide-react";
 import Swal from "sweetalert2";
 import "sweetalert2/dist/sweetalert2.min.css";
 
-//api
-import { getCurrentAccount } from "@/lib/api";
-import { logoutAccount } from "@/lib/api";
-
-import { getRooms } from "@/lib/api";
+import { getCurrentAccount, logoutAccount, getRooms, getPanelMembers, createReservation } from "@/lib/api";
 
 interface Panelist {
 	name: string;
@@ -18,18 +14,26 @@ interface Panelist {
 	initials: string;
 }
 
-interface Reservation {
+interface PanelAccount {
+	email: string;
+	firstName: string;
+	lastName: string;
 	id: string;
-	groupNumber: string;
-	groupName: string;
-	defenseDate: string;
-	room: string;
-	timeSlot: string;
-	thesisTitle: string;
-	panelists: string[];
-	status: "Pending" | "Approved";
-	submittedAt: string;
-	notes?: string;
+}
+
+interface Reservation {
+    id: string;
+    groupNumber: string;
+    groupName: string;
+    section: string;
+    defenseDate: string;
+    room: string;
+    timeSlot: string;
+    thesisTitle: string;
+    panelists: string[];
+    status: "Pending" | "Approved";
+    submittedAt: string;
+    notes?: string;
 }
 
 const timeSlots = [
@@ -49,47 +53,7 @@ const panelists: Panelist[] = [
 	{ name: "Prof. James Lim", role: "Panel Member", initials: "JL" },
 ];
 
-const initialReservations: Reservation[] = [
-	{
-		id: "DEF-2026-101",
-		groupNumber: "Group 1",
-		groupName: "Smart Campus Team",
-		defenseDate: "2026-11-28",
-		room: "Thesis Room B",
-		timeSlot: "1:00 PM – 2:00 PM",
-		thesisTitle: "AI-Powered Smart Campus Traffic Management & Resource Allocation",
-		panelists: ["Dr. Maria Santos", "Prof. Daniel Reyes"],
-		status: "Pending",
-		submittedAt: "Nov 18, 2026",
-		notes: "Group proposal submitted for adviser and panel confirmation.",
-	},
-	{
-		id: "DEF-2026-102",
-		groupNumber: "Group 2",
-		groupName: "Blockchain Innovators",
-		defenseDate: "2026-12-04",
-		room: "Thesis Room A",
-		timeSlot: "2:00 PM – 3:00 PM",
-		thesisTitle: "Blockchain-Based Academic Credential Verification System",
-		panelists: ["Dr. Elaine Cruz", "Prof. James Lim", "Dr. Maria Santos"],
-		status: "Pending",
-		submittedAt: "Nov 19, 2026",
-		notes: "Awaiting final room scheduling approval by the department chair.",
-	},
-	{
-		id: "DEF-2026-098",
-		groupNumber: "Group 3",
-		groupName: "GreenTech Researchers",
-		defenseDate: "2026-12-12",
-		room: "Conference Room C",
-		timeSlot: "10:00 AM – 11:00 AM",
-		thesisTitle: "Automated IoT Environmental Monitoring for Controlled Agriculture",
-		panelists: ["Prof. Daniel Reyes", "Dr. Elaine Cruz"],
-		status: "Approved",
-		submittedAt: "Nov 12, 2026",
-		notes: "Defense confirmed by Department Chair. Room access pin issued.",
-	},
-];
+
 
 function formatDate(dateStr: string) {
 	if (!dateStr) return "";
@@ -128,6 +92,28 @@ function parseSlotStartMinutes(slot: string): number | null {
 	return hours * 60 + minutes;
 }
 
+function getTimeRange(slot: string) {
+    const startMinutes = parseSlotStartMinutes(slot);
+
+    if (startMinutes === null) {
+        throw new Error("Invalid time slot.");
+    }
+
+    const endMinutes = startMinutes + 60;
+
+    const formatTime = (minutes: number) => {
+        const hours = Math.floor(minutes / 60);
+        const mins = minutes % 60;
+
+        return `${String(hours).padStart(2, "0")}:${String(mins).padStart(2, "0")}`;
+    };
+
+    return {
+        startTime: formatTime(startMinutes),
+        endTime: formatTime(endMinutes),
+    };
+}
+
 function isSlotInPastForDate(slot: string, selectedDate: string, now = new Date()): boolean {
 	if (!selectedDate) return false;
 	const today = getLocalDateString(now);
@@ -153,7 +139,7 @@ export default function UserDashboardPage() {
 	const [activeNav, setActiveNav] = useState("schedule");
 
 	// Reservations state
-	const [reservations, setReservations] = useState<Reservation[]>(initialReservations);
+	const [reservations, setReservations] = useState<Reservation[]>([]);
 	const [filterStatus, setFilterStatus] = useState<"all" | "Pending" | "Approved">("all");
 	const [searchQuery, setSearchQuery] = useState("");
 
@@ -165,12 +151,18 @@ export default function UserDashboardPage() {
 	// Form input states
 	const [formGroupNumber, setFormGroupNumber] = useState("");
 	const [formGroupName, setFormGroupName] = useState("");
+	const [formSection, setFormSection] = useState("");
 	const [formDate, setFormDate] = useState("");
 	const [formRoom, setFormRoom] = useState("");
 	const [formTimeSlot, setFormTimeSlot] = useState(timeSlots[3]);
 	const [formThesisTitle, setFormThesisTitle] = useState("AI-Powered Smart Campus Defense System");
 	const [formSelectedPanelists, setFormSelectedPanelists] = useState<string[]>([]);
 	const [formErrors, setFormErrors] = useState<{ [key: string]: string }>({});
+
+	// Panel Accounts
+	const [panelAccounts, setPanelAccounts] = useState<PanelAccount[]>([]);
+	const [loadingPanelAccounts, setLoadingPanelAccounts] = useState(true);
+	const [panelAccountsError, setPanelAccountsError] = useState("");
 
 	// Modal State for View Details
 	const [viewingReservation, setViewingReservation] = useState<Reservation | null>(null);
@@ -229,6 +221,30 @@ export default function UserDashboardPage() {
 		loadRooms();
 	}, []);
 
+	// get panel member accounts
+	useEffect(() => {
+		async function loadPanelAccounts() {
+			try {
+				setLoadingPanelAccounts(true);
+				setPanelAccountsError("");
+
+				const data = await getPanelMembers();
+				setPanelAccounts(data.accounts || []);
+			} catch (error) {
+				console.error("Failed to load panel members:", error);
+				setPanelAccountsError(
+					error instanceof Error
+						? error.message
+						: "Unable to retrieve panel members."
+				);
+			} finally {
+				setLoadingPanelAccounts(false);
+			}
+		}
+
+		loadPanelAccounts();
+	}, []);
+
 	// Open create modal if URL hash is #new-request
 	useEffect(() => {
 		const handleHash = () => {
@@ -259,11 +275,12 @@ export default function UserDashboardPage() {
 		setEditingReservationId(null);
 		setFormGroupNumber("");
 		setFormGroupName("");
+		setFormSection("");
 		setFormDate("");
 		setFormRoom("");
 		setFormTimeSlot(timeSlots[3]);
 		setFormThesisTitle("Automated Thesis Defense Scheduling System");
-		setFormSelectedPanelists([panelists[0].name]);
+		setFormSelectedPanelists([]);
 		setFormErrors({});
 		setActiveNav("new-request");
 		setIsFormModalOpen(true);
@@ -278,11 +295,23 @@ export default function UserDashboardPage() {
 		setEditingReservationId(reservation.id);
 		setFormGroupNumber(reservation.groupNumber);
 		setFormGroupName(reservation.groupName);
+		setFormSection(reservation.section);
 		setFormDate(reservation.defenseDate);
 		setFormRoom(reservation.room);
 		setFormTimeSlot(reservation.timeSlot);
 		setFormThesisTitle(reservation.thesisTitle);
-		setFormSelectedPanelists([...reservation.panelists]);
+
+		setFormSelectedPanelists(
+			panelAccounts
+				.filter((panelist) =>
+					reservation.panelists.includes(panelist.email) ||
+					reservation.panelists.includes(
+						`${panelist.firstName} ${panelist.lastName}`
+					)
+				)
+				.map((panelist) => panelist.email)
+		);
+
 		setFormErrors({});
 		setIsFormModalOpen(true);
 		if (viewingReservation) {
@@ -317,6 +346,9 @@ export default function UserDashboardPage() {
 		if (!formGroupName.trim()) {
 			errors.groupName = "Please enter a group name";
 		}
+		if (!formSection.trim()) {
+			errors.section = "Please enter your section";
+		}
 		if (!formDate) {
 			errors.date = "Please select a defense date";
 		}
@@ -333,67 +365,52 @@ export default function UserDashboardPage() {
 		return Object.keys(errors).length === 0;
 	}
 
-	function handleFormSubmit(e: SyntheticEvent<HTMLFormElement>) {
+	async function handleFormSubmit(e: SyntheticEvent<HTMLFormElement>) {
 		e.preventDefault();
 		if (!validateForm()) {
 			return;
 		}
 
 		if (formMode === "create") {
-			// Check if room and slot conflict on the same date
-			const conflict = reservations.find(
-				(r) =>
-					r.defenseDate === formDate &&
-					r.room === formRoom &&
-					r.timeSlot === formTimeSlot &&
-					r.status === "Approved",
-			);
-			if (conflict) {
-				Swal.fire({
-					icon: "error",
-					title: "Slot Unavailable",
-					text: `${formRoom} is already reserved and approved for ${formTimeSlot} on ${formatDate(formDate)}. Please choose another room or time.`,
-					confirmButtonColor: "#4f46e5",
-				});
-				return;
-			}
+			try {
+				const { startTime, endTime } = getTimeRange(formTimeSlot);
 
-			const newId = `DEF-2026-${Math.floor(100 + Math.random() * 900)}`;
-			const newReservation: Reservation = {
-				id: newId,
-				groupNumber: formGroupNumber.trim(),
-				groupName: formGroupName.trim(),
-				defenseDate: formDate,
-				room: formRoom,
-				timeSlot: formTimeSlot,
-				thesisTitle: formThesisTitle.trim() || "Untitled Thesis Defense",
-				panelists: formSelectedPanelists,
-				status: "Pending",
-				submittedAt: "Just now",
-				notes: "Group request pending coordinator review and room confirmation.",
-			};
+				const payload = {
+					groupNumber: formGroupNumber.trim(),
+					groupName: formGroupName.trim(),
+					section: formSection.trim(),
+					thesisTitle: formThesisTitle.trim(),
+					roomId: formRoom,
+					defenseDate: formDate,
+					startTime,
+					endTime,
+					panelMembers: formSelectedPanelists,
+				}
 
-			setReservations((prev) => [newReservation, ...prev]);
-			closeFormModal();
+				const result = await createReservation(payload);
 
-			Swal.fire({
-				icon: "success",
-				title: "Reservation Submitted!",
-				html: `
-					<div class="text-left space-y-2 text-sm text-zinc-600">
-						<p>Your defense reservation request has been submitted successfully.</p>
-						<div class="rounded-lg bg-zinc-100 p-3 mt-2 text-xs text-zinc-700">
-							<p><b>Room:</b> ${newReservation.room}</p>
-							<p><b>Date:</b> ${formatDate(newReservation.defenseDate)}</p>
-							<p><b>Time:</b> ${newReservation.timeSlot}</p>
-							<p><b>Status:</b> <span class="text-amber-600 font-semibold">Pending (Ongoing review)</span></p>
+        		closeFormModal();
+
+				await Swal.fire({
+					icon: "success",
+            		title: "Reservation Submitted!",
+					html: `
+						<div class="text-left space-y-2 text-sm text-zinc-600">
+							<p>Your defense reservation request has been submitted successfully.</p>
+							<div class="rounded-lg bg-zinc-100 p-3 mt-2 text-xs text-zinc-700">
+								<p><b>Room:</b> ${formRoom}</p>
+								<p><b>Date:</b> ${formatDate(formDate)}</p>
+								<p><b>Time:</b> ${formTimeSlot}</p>
+								<p><b>Status:</b> <span class="text-amber-600 font-semibold">Pending</span></p>
+							</div>
 						</div>
-						<p class="text-xs text-zinc-500 mt-2">You can view, edit, or cancel this request anytime while it is still pending.</p>
-					</div>
-				`,
-				confirmButtonText: "View in schedule",
-				confirmButtonColor: "#4f46e5",
-			});
+					`,
+					confirmButtonText: "OK",
+					confirmButtonColor: "#4f46e5",
+				})
+			} catch (error) {
+				console.error("Reservation submission failed:", error);
+			}
 		} else if (formMode === "edit" && editingReservationId) {
 			setReservations((prev) =>
 				prev.map((r) =>
@@ -1112,6 +1129,26 @@ export default function UserDashboardPage() {
 										/>
 										{formErrors.groupName && <span className="mt-1 block text-xs text-red-500">{formErrors.groupName}</span>}
 									</label>
+									<label className="block text-sm font-medium text-zinc-700 dark:text-zinc-200">
+										Section <span className="text-red-500">*</span>
+										<input
+											type="text"
+											value={formSection}
+											onChange={(e) => {
+												setFormSection(e.target.value);
+												if (formErrors.section) {
+													setFormErrors((prev) => ({ ...prev, section: "" }));
+												}
+											}}
+											placeholder="e.g. BSCS 4-A"
+											className="mt-1.5 block w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm text-zinc-800 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-200"
+										/>
+										{formErrors.section && (
+											<span className="mt-1 block text-xs text-red-500">
+												{formErrors.section}
+											</span>
+										)}
+									</label>
 								</div>
 								<label className="block text-sm font-medium text-zinc-700 dark:text-zinc-200">
 									Thesis project title
@@ -1210,6 +1247,7 @@ export default function UserDashboardPage() {
 								{formErrors.timeSlot && <p className="mt-1 text-xs text-red-500">{formErrors.timeSlot}</p>}
 							</div>
 
+							
 							{/* Panel Members Selection */}
 							<div>
 								<div className="mb-2 flex items-end justify-between">
@@ -1221,54 +1259,78 @@ export default function UserDashboardPage() {
 											Select the professors assigned to your defense.
 										</p>
 									</div>
+
 									<span className="text-xs font-medium text-indigo-600 dark:text-indigo-400">
 										{formSelectedPanelists.length} selected
 									</span>
 								</div>
 
-								<div className="grid gap-2 sm:grid-cols-2">
-									{panelists.map((panelist) => {
-										const isSelected = formSelectedPanelists.includes(panelist.name);
-										return (
-											<button
-												key={panelist.name}
-												type="button"
-												aria-pressed={isSelected}
-												onClick={() => togglePanelist(panelist.name)}
-												className={`flex items-center gap-3 rounded-xl border p-3 text-left transition ${
-													isSelected
-														? "border-indigo-500 bg-indigo-50/70 dark:border-indigo-500 dark:bg-indigo-950/40"
-														: "border-zinc-200 hover:border-zinc-300 dark:border-white/10 dark:hover:border-white/20"
-												}`}
-											>
-												<span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-xs font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-													{panelist.initials}
-												</span>
-												<span className="min-w-0 flex-1">
-													<span className="block truncate text-sm font-medium text-zinc-800 dark:text-zinc-200">
-														{panelist.name}
-													</span>
-													<span className="block text-xs text-zinc-500 dark:text-zinc-400">
-														{panelist.role}
-													</span>
-												</span>
-												<span
-													className={`flex h-5 w-5 items-center justify-center rounded-md border text-xs font-bold transition ${
+								{loadingPanelAccounts ? (
+									<div className="rounded-xl border border-zinc-200 p-5 text-center text-sm text-zinc-500 dark:border-white/10 dark:text-zinc-400">
+										Loading panel members...
+									</div>
+								) : panelAccountsError ? (
+									<div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-400">
+										{panelAccountsError}
+									</div>
+								) : panelAccounts.length === 0 ? (
+									<div className="rounded-xl border border-zinc-200 p-5 text-center text-sm text-zinc-500 dark:border-white/10 dark:text-zinc-400">
+										No active panel member accounts are available.
+									</div>
+								) : (
+									<div className="grid gap-2 sm:grid-cols-2">
+										{panelAccounts.map((panelist) => {
+											const name = `${panelist.firstName} ${panelist.lastName}`.trim();
+											const initials = `${panelist.firstName.charAt(0)}${panelist.lastName.charAt(0)}`.toUpperCase();
+											const isSelected = formSelectedPanelists.includes(panelist.email);
+
+											return (
+												<button
+													key={panelist.email}
+													type="button"
+													aria-pressed={isSelected}
+													onClick={() => togglePanelist(panelist.email)}
+													className={`flex items-center gap-3 rounded-xl border p-3 text-left transition ${
 														isSelected
-															? "border-indigo-600 bg-indigo-600 text-white"
-															: "border-zinc-300 text-transparent dark:border-zinc-600"
+															? "border-indigo-500 bg-indigo-50/70 dark:border-indigo-500 dark:bg-indigo-950/40"
+															: "border-zinc-200 hover:border-zinc-300 dark:border-white/10 dark:hover:border-white/20"
 													}`}
 												>
-													✓
-												</span>
-											</button>
-										);
-									})}
-								</div>
+													<span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-xs font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+														{initials}
+													</span>
+
+													<span className="min-w-0 flex-1">
+														<span className="block truncate text-sm font-medium text-zinc-800 dark:text-zinc-200">
+															{name}
+														</span>
+														<span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">
+															{panelist.email}
+														</span>
+													</span>
+
+													<span
+														className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border text-xs font-bold transition ${
+															isSelected
+																? "border-indigo-600 bg-indigo-600 text-white"
+																: "border-zinc-300 text-transparent dark:border-zinc-600"
+														}`}
+													>
+														✓
+													</span>
+												</button>
+											);
+										})}
+									</div>
+								)}
+
 								{formErrors.panelists && (
-									<p className="mt-1.5 text-xs text-red-500">{formErrors.panelists}</p>
+									<p className="mt-1.5 text-xs text-red-500">
+										{formErrors.panelists}
+									</p>
 								)}
 							</div>
+
 
 							{/* Form Actions Footer */}
 							<div className="mt-6 flex flex-col-reverse gap-3 border-t border-zinc-100 pt-5 dark:border-white/10 sm:flex-row sm:items-center sm:justify-between">
