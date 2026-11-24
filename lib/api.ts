@@ -378,68 +378,44 @@ export async function getAllReservations() {
     return result;
 }
 
-// secretary: approve reservation
-export async function approveReservation(reservationId: string, remarks?: string) {
-  const response = await fetch(`${API_URL}/reservations/${reservationId}/approve`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    credentials: "include",
-    body: JSON.stringify({ remarks }),
-  });
-
-  const result = await response.json();
-
-  if (!response.ok) {
-    throw new Error(result.message || "Failed to approve reservation");
-  }
-
-  return result;
-}
-
-// secretary: reject reservation
-export async function rejectReservation(reservationId: string, remarks?: string) {
-  const response = await fetch(`${API_URL}/reservations/${reservationId}/reject`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    credentials: "include",
-    body: JSON.stringify({ remarks }),
-  });
-
-  const result = await response.json();
-
-  if (!response.ok) {
-    throw new Error(result.message || "Failed to reject reservation");
-  }
-
-  return result;
-}
-
-// secretary: reschedule reservation
-export async function rescheduleReservation(
-  reservationId: string,
-  data: { room: string; date: string; timeSlot: string; remarks?: string }
+// Secretary: review reservation
+export async function reviewReservation(
+    reservationId: string,
+    data:
+        | { action: "APPROVE"; feedback?: string }
+        | { action: "REJECT"; feedback: string }
+        | {
+            action: "PROPOSE_RESCHEDULE";
+            feedback: string;
+            proposedDate: string;
+            proposedStartTime: string;
+            proposedEndTime: string;
+            proposedRoomId: string;
+        }
 ) {
-  const response = await fetch(`${API_URL}/reservations/${reservationId}/reschedule`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    credentials: "include",
-    body: JSON.stringify(data),
-  });
+    const response = await fetch(
+        `${API_URL}/admin/reservations/${reservationId}/review`,
+        {
+            method: "PATCH",
+            credentials: "include",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(data)
+        }
+    );
 
-  const result = await response.json();
+    const result = await response.json().catch(() => ({}));
 
-  if (!response.ok) {
-    throw new Error(result.message || "Failed to reschedule reservation");
-  }
+    if (!response.ok) {
+        throw new Error(
+            result.message || "Failed to process reservation review."
+        );
+    }
 
-  return result;
+    return result;
 }
+
 
 // admin: create secretary or panel member account with temporary password
 export async function createAccountByAdmin(data: {

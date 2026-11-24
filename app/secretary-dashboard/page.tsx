@@ -25,16 +25,19 @@ import Swal from "sweetalert2";
 import "sweetalert2/dist/sweetalert2.min.css";
 
 import {
-	getCurrentAccount,
-	logoutAccount,
-	getRooms,
-	getAllReservations,
-	approveReservation as apiApproveReservation,
-	rejectReservation as apiRejectReservation,
-	rescheduleReservation as apiRescheduleReservation,
+    getCurrentAccount,
+    logoutAccount,
+    getRooms,
+    getAllReservations,
+    reviewReservation,
 } from "@/lib/api";
 
-export type ReservationStatus = "Pending" | "Approved" | "Rescheduled" | "Rejected";
+export type ReservationStatus =
+    | "Pending"
+    | "Approved"
+    | "Rejected"
+    | "Rescheduled"
+    | "Reschedule Proposed";
 
 export interface ReservationRequest {
 	id: string;
@@ -63,6 +66,23 @@ const standardTimeSlots = [
 	"2:00 PM – 3:00 PM",
 	"3:00 PM – 4:00 PM",
 ];
+
+function getApiTimeRange(timeSlot: string) {
+    const index = standardTimeSlots.indexOf(timeSlot);
+
+    if (index === -1) {
+        throw new Error("Invalid time slot selected.");
+    }
+
+    const startHour = 9 + index;
+    const endHour = startHour + 1;
+
+    return {
+        startTime: `${String(startHour).padStart(2, "0")}:00`,
+        endTime: `${String(endHour).padStart(2, "0")}:00`,
+    };
+}
+
 
 function formatDate(dateStr: string): string {
 	if (!dateStr) return "";
@@ -120,11 +140,12 @@ function formatSubmittedDate(dateString: string): string {
 
 function mapReservationRecord(record: any): ReservationRequest {
     const statusMap: Record<string, ReservationStatus> = {
-        PENDING: "Pending",
-        APPROVED: "Approved",
-        RESCHEDULED: "Rescheduled",
-        REJECTED: "Rejected",
-    };
+		PENDING: "Pending",
+		APPROVED: "Approved",
+		REJECTED: "Rejected",
+		RESCHEDULE_PROPOSED: "Reschedule Proposed",
+		RESCHEDULED: "Rescheduled",
+	};
 
     return {
         id: record.reservationId,
@@ -150,9 +171,8 @@ function mapReservationRecord(record: any): ReservationRequest {
         status: statusMap[record.status] || "Pending",
         submittedAt: formatSubmittedDate(record.submittedAt),
 
-        // These fields will be populated when the Secretary actions are connected.
         notes: "",
-        secretaryRemarks: record.secretaryRemarks || "",
+		secretaryRemarks: record.secretaryFeedback || record.secretaryRemarks || "",
     };
 }
 
@@ -182,7 +202,8 @@ export default function SecretaryDashboardPage() {
 	const [customDate, setCustomDate] = useState<string>("");
 
 	// View Details Modal (SEC-06)
-	const [viewingRequest, setViewingRequest] = useState<ReservationRequest | null>(null);
+	const [viewingRequest, setViewingRequest] =
+    useState<ReservationRequest | null>(null);
 
 	// Action Modals: Reject (SEC-08) & Reschedule (SEC-09)
 	const [rejectingRequest, setRejectingRequest] = useState<ReservationRequest | null>(null);
@@ -348,10 +369,10 @@ export default function SecretaryDashboardPage() {
 	const availableRoomNames = useMemo(() => {
 		const roomSet = new Set<string>();
 
-		rooms.forEach((room) => {
-			if (room["room-name"]) {
-				roomSet.add(room["room-name"]);
-			}
+		rooms.forEach((r) => {
+			if (r["room-name"]) roomSet.add(r["room-name"]);
+			if (r.roomName) roomSet.add(r.roomName);
+			if (r.name) roomSet.add(r.name);
 		});
 
 		reservations.forEach((reservation) => {
@@ -363,147 +384,138 @@ export default function SecretaryDashboardPage() {
 		return Array.from(roomSet);
 	}, [rooms, reservations]);
 
+	
 	// ==========================================
-	// SEC-07, SEC-10, SEC-15: APPROVE RESERVATION
+	// APPROVE RESERVATION
 	// ==========================================
 	async function handleApproveReservation(reservation: ReservationRequest) {
-		// Conflict Check (SEC-10): Prevent approving if another confirmed booking exists for same room, date, and slot!
-		const conflict = reservations.find(
-			(r) =>
-				r.id !== reservation.id &&
-				r.status === "Approved" &&
-				r.room === reservation.room &&
-				r.defenseDate === reservation.defenseDate &&
-				r.timeSlot === reservation.timeSlot
-		);
+		if (reservation.status !== "Pending") return;
 
-		if (conflict) {
-			Swal.fire({
-				icon: "error",
-				title: "Booking Conflict Detected",
-				html: `
-					<div class="text-left space-y-2 text-sm text-zinc-600">
-						<p>Cannot approve this request because <b>${reservation.room}</b> is already booked for another confirmed defense:</p>
-						<div class="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
-							<p><b>Conflicting Group:</b> ${conflict.groupNumber} (${conflict.groupName})</p>
-							<p><b>Title:</b> ${conflict.thesisTitle}</p>
-							<p><b>Slot:</b> ${conflict.timeSlot} on ${formatDate(conflict.defenseDate)}</p>
-						</div>
-						<p class="text-xs text-zinc-500 mt-2">
-							Please <b>Reschedule</b> this request to an open slot or room before approving.
-						</p>
-					</div>
-				`,
-				confirmButtonColor: "#4338ca",
-			});
-			return;
-		}
-
-		// Prompt optional secretary remarks
 		const { value: remarks, isConfirmed } = await Swal.fire({
 			title: "Approve Defense Reservation?",
 			html: `
 				<div class="text-left space-y-2 text-sm text-zinc-600">
-					<p>You are approving the defense reservation for <b>${reservation.groupNumber} (${reservation.groupName})</b>.</p>
+					<p>You are approving the defense reservation for
+						<b>${reservation.groupNumber} (${reservation.groupName})</b>.
+					</p>
 					<div class="rounded-lg bg-zinc-100 p-2.5 text-xs text-zinc-700">
 						<p><b>Room:</b> ${reservation.room}</p>
 						<p><b>Date:</b> ${formatDate(reservation.defenseDate)}</p>
 						<p><b>Time Slot:</b> ${reservation.timeSlot}</p>
 					</div>
-					<label class="block text-xs font-semibold text-zinc-700 mt-3">Secretary Remarks / Room Access PIN (Optional):</label>
+					<label class="block text-xs font-semibold text-zinc-700 mt-3">
+						Secretary Remarks (Optional):
+					</label>
 				</div>
 			`,
 			input: "text",
-			inputValue: "Defense confirmed. Room access PIN issued. Please arrive 15 minutes before the presentation.",
+			inputValue: "Defense confirmed. Please arrive 15 minutes before the presentation.",
 			showCancelButton: true,
 			confirmButtonText: "Confirm & Approve",
 			cancelButtonText: "Cancel",
 			confirmButtonColor: "#16a34a",
 		});
 
-		if (isConfirmed) {
-			try {
-				await apiApproveReservation(reservation.id, remarks);
-			} catch {
-				console.log("Mocked approve in local state.");
-			}
+		if (!isConfirmed) return;
 
-			setReservations((prev) =>
-				prev.map((r) =>
-					r.id === reservation.id
-						? {
-								...r,
-								status: "Approved",
-								secretaryRemarks: remarks || "Official defense reservation confirmed.",
-								updatedAt: "Just now",
-						  }
-						: r
-				)
-			);
+		try {
+			const feedback = (remarks || "").trim();
 
-			if (viewingRequest && viewingRequest.id === reservation.id) {
+			await reviewReservation(reservation.id, {
+				action: "APPROVE",
+				feedback,
+			});
+
+			await loadAllData(false);
+
+			if (viewingRequest?.id === reservation.id) {
 				setViewingRequest(null);
 			}
 
-			Swal.fire({
+			await Swal.fire({
 				icon: "success",
 				title: "Reservation Approved!",
-				text: `${reservation.groupNumber} has been officially confirmed on the defense schedule.`,
+				text: `${reservation.groupNumber} has been officially confirmed.`,
+				confirmButtonColor: "#4338ca",
+			});
+		} catch (error) {
+			Swal.fire({
+				icon: "error",
+				title: "Approval Failed",
+				text: error instanceof Error
+					? error.message
+					: "Unable to approve this reservation.",
 				confirmButtonColor: "#4338ca",
 			});
 		}
 	}
 
 	// ==========================================
-	// SEC-08, SEC-12, SEC-15: REJECT RESERVATION
+	// REJECT RESERVATION
 	// ==========================================
 	function openRejectModal(reservation: ReservationRequest) {
+		if (reservation.status !== "Pending") return;
+
 		setRejectingRequest(reservation);
 		setRejectRemarks("");
 	}
 
 	async function handleConfirmReject(e: SyntheticEvent<HTMLFormElement>) {
 		e.preventDefault();
+
 		if (!rejectingRequest) return;
 
-		const reason = rejectRemarks.trim() || "Reservation request could not be accommodated. Please coordinate with the College Secretary.";
+		const reason = rejectRemarks.trim();
+
+		if (!reason) {
+			Swal.fire({
+				icon: "warning",
+				title: "Reason Required",
+				text: "Please provide a reason for rejecting this reservation.",
+			});
+			return;
+		}
 
 		try {
-			await apiRejectReservation(rejectingRequest.id, reason);
-		} catch {
-			console.log("Mocked reject in local state.");
+			await reviewReservation(rejectingRequest.id, {
+				action: "REJECT",
+				feedback: reason,
+			});
+
+			await loadAllData(false);
+
+			const rejectedId = rejectingRequest.id;
+
+			setRejectingRequest(null);
+
+			if (viewingRequest?.id === rejectedId) {
+				setViewingRequest(null);
+			}
+
+			await Swal.fire({
+				icon: "success",
+				title: "Request Rejected",
+				text: "The rejection and explanation have been recorded.",
+				confirmButtonColor: "#4338ca",
+			});
+		} catch (error) {
+			Swal.fire({
+				icon: "error",
+				title: "Rejection Failed",
+				text: error instanceof Error
+					? error.message
+					: "Unable to reject this reservation.",
+				confirmButtonColor: "#4338ca",
+			});
 		}
-
-		setReservations((prev) =>
-			prev.map((r) =>
-				r.id === rejectingRequest.id
-					? {
-							...r,
-							status: "Rejected",
-							secretaryRemarks: reason,
-							updatedAt: "Just now",
-					  }
-					: r
-			)
-		);
-
-		setRejectingRequest(null);
-		if (viewingRequest && viewingRequest.id === rejectingRequest.id) {
-			setViewingRequest(null);
-		}
-
-		Swal.fire({
-			icon: "info",
-			title: "Request Rejected",
-			text: "The requesting group has been notified with your explanation.",
-			confirmButtonColor: "#4338ca",
-		});
 	}
 
 	// ==========================================
-	// SEC-09, SEC-10, SEC-15: RESCHEDULE RESERVATION
+	// PROPOSE RESCHEDULE
 	// ==========================================
 	function openRescheduleModal(reservation: ReservationRequest) {
+		if (reservation.status !== "Pending") return;
+
 		setReschedulingRequest(reservation);
 		setRescheduleRoom(reservation.room);
 		setRescheduleDate(reservation.defenseDate);
@@ -513,84 +525,106 @@ export default function SecretaryDashboardPage() {
 
 	async function handleConfirmReschedule(e: SyntheticEvent<HTMLFormElement>) {
 		e.preventDefault();
+
 		if (!reschedulingRequest) return;
 
 		if (!rescheduleDate || !rescheduleRoom || !rescheduleTimeSlot) {
 			Swal.fire({
 				icon: "error",
 				title: "Incomplete Schedule",
-				text: "Please select room, date, and time slot.",
+				text: "Please select a room, date, and time slot.",
 				confirmButtonColor: "#4338ca",
 			});
 			return;
 		}
 
-		// Conflict Check (SEC-10): Prevent rescheduling into another approved reservation
-		const conflict = reservations.find(
-			(r) =>
-				r.id !== reschedulingRequest.id &&
-				r.status === "Approved" &&
-				r.room === rescheduleRoom &&
-				r.defenseDate === rescheduleDate &&
-				r.timeSlot === rescheduleTimeSlot
-		);
+		// Convert the selected room name into its actual DynamoDB room ID.
+		const selectedRoom = rooms.find((room) => {
+			const roomName =
+				room["room-name"] || room.roomName || room.name;
 
-		if (conflict) {
+			return roomName === rescheduleRoom;
+		});
+
+		const proposedRoomId =
+			selectedRoom?.["room-id"] || selectedRoom?.roomId;
+
+		if (!proposedRoomId) {
 			Swal.fire({
 				icon: "error",
-				title: "Slot Conflict Detected",
+				title: "Room Not Found",
+				text: "Could not identify the selected room. Please refresh the dashboard and try again.",
+				confirmButtonColor: "#4338ca",
+			});
+			return;
+		}
+
+		let timeRange: { startTime: string; endTime: string };
+
+		try {
+			timeRange = getApiTimeRange(rescheduleTimeSlot);
+		} catch (error) {
+			Swal.fire({
+				icon: "error",
+				title: "Invalid Time Slot",
+				text: error instanceof Error ? error.message : "Invalid time slot.",
+			});
+			return;
+		}
+
+		const reason = rescheduleRemarks.trim() ||
+			`Please accept the proposed schedule: ${rescheduleRoom} on ${formatDate(rescheduleDate)} (${rescheduleTimeSlot}).`;
+
+		try {
+			await reviewReservation(reschedulingRequest.id, {
+				action: "PROPOSE_RESCHEDULE",
+				feedback: reason,
+				proposedDate: rescheduleDate,
+				proposedStartTime: timeRange.startTime,
+				proposedEndTime: timeRange.endTime,
+				proposedRoomId,
+			});
+
+			// Do not replace the original schedule.
+			// The Group Leader must accept the proposal first.
+			await loadAllData(false);
+
+			const proposedId = reschedulingRequest.id;
+
+			setReschedulingRequest(null);
+
+			if (viewingRequest?.id === proposedId) {
+				setViewingRequest(null);
+			}
+
+			await Swal.fire({
+				icon: "success",
+				title: "Reschedule Proposal Sent",
 				html: `
-					<p class="text-sm text-zinc-600"><b>${rescheduleRoom}</b> is already booked for <b>${conflict.groupNumber}</b> on <b>${formatDate(rescheduleDate)}</b> at <b>${rescheduleTimeSlot}</b>.</p>
-					<p class="text-xs text-zinc-500 mt-2">Please choose a different venue, date, or time slot.</p>
+					<p class="text-sm text-zinc-600">
+						The proposed schedule has been sent to the Group Leader.
+					</p>
+					<div class="mt-3 rounded-xl bg-zinc-100 p-3 text-left text-sm text-zinc-700">
+						<p><b>Proposed Room:</b> ${rescheduleRoom}</p>
+						<p><b>Proposed Date:</b> ${formatDate(rescheduleDate)}</p>
+						<p><b>Proposed Time:</b> ${rescheduleTimeSlot}</p>
+					</div>
+					<p class="mt-3 text-xs text-zinc-500">
+						The original reservation remains unchanged until the Group Leader accepts.
+					</p>
 				`,
 				confirmButtonColor: "#4338ca",
 			});
-			return;
-		}
-
-		const reason = rescheduleRemarks.trim() || `Rescheduled to ${rescheduleRoom} on ${formatDate(rescheduleDate)} (${rescheduleTimeSlot}).`;
-
-		try {
-			await apiRescheduleReservation(reschedulingRequest.id, {
-				room: rescheduleRoom,
-				date: rescheduleDate,
-				timeSlot: rescheduleTimeSlot,
-				remarks: reason,
+		} catch (error) {
+			Swal.fire({
+				icon: "error",
+				title: "Proposal Failed",
+				text: error instanceof Error
+					? error.message
+					: "Unable to submit the reschedule proposal.",
+				confirmButtonColor: "#4338ca",
 			});
-		} catch {
-			console.log("Mocked reschedule in local state.");
 		}
-
-		setReservations((prev) =>
-			prev.map((r) =>
-				r.id === reschedulingRequest.id
-					? {
-							...r,
-							room: rescheduleRoom,
-							defenseDate: rescheduleDate,
-							timeSlot: rescheduleTimeSlot,
-							status: "Rescheduled",
-							secretaryRemarks: reason,
-							updatedAt: "Just now",
-					  }
-					: r
-			)
-		);
-
-		setReschedulingRequest(null);
-		if (viewingRequest && viewingRequest.id === reschedulingRequest.id) {
-			setViewingRequest(null);
-		}
-
-		Swal.fire({
-			icon: "success",
-			title: "Reservation Rescheduled",
-			html: `
-				<p class="text-sm text-zinc-600">Defense moved to <b>${rescheduleRoom}</b> on <b>${formatDate(rescheduleDate)}</b> at <b>${rescheduleTimeSlot}</b>.</p>
-				<p class="text-xs text-zinc-500 mt-2">Remarks logged for the group leader and panel.</p>
-			`,
-			confirmButtonColor: "#4338ca",
-		});
 	}
 
 	// ==========================================
@@ -1715,7 +1749,7 @@ export default function SecretaryDashboardPage() {
 									type="submit"
 									className="rounded-xl bg-indigo-600 px-5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700"
 								>
-									Save Rescheduled Session
+									Save Reschedule Proposal
 								</button>
 							</div>
 						</form>
