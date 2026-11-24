@@ -13,6 +13,16 @@ export async function getRooms() {
   return response.json();
 }
 
+// schedule
+export async function getSchedule() {
+  const response = await fetch(`${API_URL}/schedule`);
+
+  if (!response.ok) {
+    throw new Error("Failed to retrieve schedule");
+  }
+
+  return response.json();
+}
 
 // group leader: get active panel members
 export async function getPanelMembers() {

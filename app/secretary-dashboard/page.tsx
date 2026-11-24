@@ -792,17 +792,6 @@ export default function SecretaryDashboardPage() {
 						</button>
 					</nav>
 
-					{/* Policy Callout */}
-					<div className="mt-8 rounded-2xl border border-white/15 bg-white/10 p-4">
-						<div className="mb-2 flex items-center gap-2">
-							<ShieldCheck className="h-4 w-4 text-emerald-300" />
-							<span className="text-xs font-semibold tracking-wide text-white">Conflict Guard</span>
-						</div>
-						<p className="text-xs leading-5 text-indigo-100/80">
-							The system validates room and time slots before approving or rescheduling to prevent overlapping defense sessions.
-						</p>
-					</div>
-
 					{/* User Profile */}
 					<div className="mt-auto border-t border-white/15 pt-5">
 						<div className="flex items-center gap-3 px-1">

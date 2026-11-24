@@ -402,13 +402,18 @@ export default function UserDashboardPage() {
 		}
 	}
 
-	function togglePanelist(name: string) {
-		setFormSelectedPanelists((current) =>
-			current.includes(name) ? current.filter((item) => item !== name) : [...current, name],
-		);
-		if (formErrors.panelists) {
-			setFormErrors((prev) => ({ ...prev, panelists: "" }));
-		}
+	function togglePanelist(email: string) {
+		setFormSelectedPanelists(current => {
+			if (current.includes(email)) {
+				return current.filter(panelist => panelist !== email);
+			}
+
+			if (current.length >= 3) {
+				return current;
+			}
+
+			return [...current, email];
+		});
 	}
 
 	function validateForm() {
@@ -657,16 +662,6 @@ export default function UserDashboardPage() {
 						</a>
 					</nav>
 
-					<div className="mt-auto rounded-2xl border border-white/15 bg-white/10 p-4">
-						<div className="mb-3 flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-300/15 text-emerald-200">
-							✓
-						</div>
-						<p className="text-sm font-medium">One group per room</p>
-						<p className="mt-1 text-xs leading-5 text-indigo-100/75">
-							A room and time slot can only be reserved once per date. Pending requests can be edited or deleted anytime.
-						</p>
-					</div>
-
 					<div className="mt-6 border-t border-white/15 pt-5">
 						<div className="flex items-center gap-3">
 							<div className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-xs font-semibold text-white">
@@ -756,7 +751,7 @@ export default function UserDashboardPage() {
 								<p className="mb-2 text-sm font-medium text-indigo-600 dark:text-indigo-400">
 									LAST MONTH OF THE SEMESTER
 								</p>
-								<h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Good morning, {account.firstName}</h1>
+								<h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Good day, {account.firstName}!</h1>
 								<p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
 									Manage your defense room reservations and view pending approval status.
 								</p>
@@ -1177,7 +1172,7 @@ export default function UserDashboardPage() {
 												setFormGroupNumber(e.target.value);
 												if (formErrors.groupNumber) setFormErrors((prev) => ({ ...prev, groupNumber: "" }));
 											}}
-											placeholder="e.g. Group 1"
+											placeholder="e.g. 1"
 											className="mt-1.5 block w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm text-zinc-800 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:border-white/10 dark:bg-zinc-950 dark:text-zinc-200"
 											min="1"
 											max="12"
@@ -1330,7 +1325,7 @@ export default function UserDashboardPage() {
 									</div>
 
 									<span className="text-xs font-medium text-indigo-600 dark:text-indigo-400">
-										{formSelectedPanelists.length} selected
+										{formSelectedPanelists.length}/3 selected
 									</span>
 								</div>
 
