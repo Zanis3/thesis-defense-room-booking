@@ -1571,7 +1571,7 @@ export default function AdminDashboardPage() {
 																				)}
 																			</div>
 																			<p className="text-xs text-zinc-500 dark:text-zinc-400">
-																				{user.email} · <span className="font-mono text-[11px]">{user.id}</span>
+																				{user.email}
 																			</p>
 																		</div>
 																	</div>
