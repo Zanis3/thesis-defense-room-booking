@@ -8,20 +8,16 @@ import {
 	Clock,
 	MapPin,
 	Users,
-	BookOpen,
 	RefreshCw,
 	ChevronRight,
 	X,
 	Menu,
-	Filter,
 	Download,
 	CheckCircle2,
 	Building2,
 	Info,
-	ExternalLink,
 	Sparkles,
 	SlidersHorizontal,
-	CalendarDays,
 	ListFilter,
 	Layers,
 	Eye,
@@ -167,6 +163,56 @@ function formatDate(dateStr: string): string {
 	}
 }
 
+function formatBackendTime(value?: string): string {
+    if (!value) return "";
+
+    const [hourText, minuteText = "00"] = value.split(":");
+    const hour = Number(hourText);
+
+    if (!Number.isFinite(hour)) return value;
+
+    const period = hour >= 12 ? "PM" : "AM";
+    const displayHour = hour % 12 || 12;
+
+    return `${displayHour}:${minuteText} ${period}`;
+}
+
+function formatBackendTimeSlot(start?: string, end?: string): string {
+    if (!start || !end) return "";
+
+    return `${formatBackendTime(start)} – ${formatBackendTime(end)}`;
+}
+
+function mapScheduleRecord(item: any): ScheduledDefense {
+    return {
+        id: String(item.reservationId || item.id || ""),
+        groupNumber: String(item.groupNumber ?? ""),
+        groupName: item.groupName || "",
+        proponents: Array.isArray(item.proponents) ? item.proponents : [],
+        thesisTitle: item.thesisTitle || "",
+        abstract: item.abstract || undefined,
+        defenseDate: item.defenseDate || "",
+        timeSlot: item.timeSlot || formatBackendTimeSlot(
+            item.startTime,
+            item.endTime
+        ),
+        room: item.roomName || item.room || item.roomId || "",
+        building: item.building || undefined,
+        floor: item.floor || undefined,
+        capacity: item.capacity ? String(item.capacity) : undefined,
+        equipment: Array.isArray(item.equipment) ? item.equipment : undefined,
+        adviser: item.adviser || "",
+        panelists: Array.isArray(item.panelMembers)
+            ? item.panelMembers
+            : Array.isArray(item.panelists)
+                ? item.panelists
+                : [],
+        status: "Approved",
+        notes: item.secretaryFeedback || item.secretaryRemarks || item.notes || undefined,
+        updatedAt: item.updatedAt || undefined,
+    };
+}
+
 function getInitials(name: string): string {
 	if (!name) return "PM";
 	return name
@@ -192,7 +238,7 @@ export default function PanelDashboardPage() {
 	const [activeNavTab, setActiveNavTab] = useState<"all" | "my-defenses" | "rooms">("all");
 
 	// Schedule Data
-	const [schedule, setSchedule] = useState<ScheduledDefense[]>(defaultApprovedDefenses);
+	const [schedule, setSchedule] = useState<ScheduledDefense[]>([]);
 	const [rooms, setRooms] = useState<any[]>([]);
 	const [isRefreshing, setIsRefreshing] = useState(false);
 	const [lastUpdated, setLastUpdated] = useState<string>("Just now");
@@ -215,6 +261,11 @@ export default function PanelDashboardPage() {
 				setAccount(result.account);
 				if (result.account?.role === "GROUP_LEADER") {
 					router.replace("/user-dashboard");
+					return;
+				}
+
+				if (result.account?.role !== "PANEL_MEMBER") {
+					router.replace("/");
 					return;
 				}
 			} catch (error) {
@@ -245,49 +296,33 @@ export default function PanelDashboardPage() {
 	// 3. Fetch schedule from backend API
 	async function fetchLatestSchedule(showToast = false) {
 		setIsRefreshing(true);
+
 		try {
 			const data = await getSchedule();
-			if (data && (Array.isArray(data.schedule) || Array.isArray(data.reservations))) {
-				const rawList = data.schedule || data.reservations;
-				// Filter strictly to approved defenses only (PM-03 Requirement)
-				const approvedOnly: ScheduledDefense[] = rawList
-					.filter((item: any) => {
-						const status = String(item.status || "").toLowerCase();
-						return status === "approved" || status === "confirmed";
-					})
-					.map((item: any, idx: number) => ({
-						id: item.id || `DEF-2026-${100 + idx}`,
-						groupNumber: item.groupNumber || `Group ${idx + 1}`,
-						groupName: item.groupName || item.group || "Thesis Proponents",
-						proponents: Array.isArray(item.proponents) ? item.proponents : [item.groupLeader || "Thesis Group Members"],
-						thesisTitle: item.thesisTitle || item.title || "Thesis Defense Presentation",
-						abstract: item.abstract || item.notes || "Official scheduled undergraduate thesis oral defense examination.",
-						defenseDate: item.defenseDate || item.date || "2026-12-15",
-						timeSlot: item.timeSlot || item.time || "10:00 AM – 11:00 AM",
-						room: item.room || "Thesis Room A",
-						building: item.building || "Academic Hall",
-						floor: item.floor || "Level 2",
-						capacity: item.capacity || "15 Attendees",
-						equipment: item.equipment || ["Projector", "Display Output", "Air Conditioning"],
-						adviser: item.adviser || "Department Academic Adviser",
-						panelists: Array.isArray(item.panelists) ? item.panelists : ["Prof. Daniel Reyes", "Dr. Elaine Cruz"],
-						status: "Approved",
-						notes: item.notes || "Official defense schedule confirmed by Department Chair.",
-						updatedAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-					}));
 
-				if (approvedOnly.length > 0) {
-					setSchedule(approvedOnly);
-				}
+			const rawList = data.schedule || data.reservations;
+
+			if (!Array.isArray(rawList)) {
+				throw new Error("Invalid schedule response.");
 			}
-			const now = new Date();
+
+			const approvedOnly: ScheduledDefense[] = rawList
+				.filter((item: any) =>
+					String(item.status || "").toUpperCase() === "APPROVED"
+				)
+				.map(mapScheduleRecord)
+				.filter((item: ScheduledDefense) => Boolean(item.id));
+
+			setSchedule(approvedOnly);
+
 			setLastUpdated(
-				now.toLocaleTimeString("en-US", {
+				new Date().toLocaleTimeString("en-US", {
 					hour: "numeric",
 					minute: "2-digit",
 					hour12: true,
 				})
 			);
+
 			if (showToast) {
 				Swal.fire({
 					toast: true,
@@ -301,24 +336,17 @@ export default function PanelDashboardPage() {
 				});
 			}
 		} catch (error) {
-			// Graceful fallback to default confirmed defenses
-			const now = new Date();
-			setLastUpdated(
-				now.toLocaleTimeString("en-US", {
-					hour: "numeric",
-					minute: "2-digit",
-					hour12: true,
-				})
-			);
 			if (showToast) {
 				Swal.fire({
 					toast: true,
 					position: "top-end",
-					icon: "info",
-					title: "Schedule refreshed",
-					text: "Showing latest confirmed defense entries.",
+					icon: "error",
+					title: "Unable to load schedule",
+					text: error instanceof Error
+						? error.message
+						: "Could not retrieve approved defense schedules.",
 					showConfirmButton: false,
-					timer: 2500,
+					timer: 3000,
 					timerProgressBar: true,
 				});
 			}
@@ -366,16 +394,25 @@ export default function PanelDashboardPage() {
 	}
 
 	// Helper to determine if current user is an assigned panelist on a defense
+	function normalizePersonName(name: string): string {
+		return name
+			.replace(/^(Dr\.|Prof\.|Engr\.|Mr\.|Ms\.|Mrs\.)\s+/i, "")
+			.replace(/\s+/g, " ")
+			.trim()
+			.toLowerCase();
+	}
+
 	function isUserAssignedToDefense(defense: ScheduledDefense): boolean {
 		if (!account) return false;
-		const userFullName = `${account.firstName || ""} ${account.lastName || ""}`.trim().toLowerCase();
-		const userLastName = (account.lastName || "").trim().toLowerCase();
 
-		return (
-			defense.panelists.some((panelist) => {
-				const p = panelist.toLowerCase();
-				return (userFullName && p.includes(userFullName)) || (userLastName && p.includes(userLastName));
-			}) || (defense.adviser && userLastName && defense.adviser.toLowerCase().includes(userLastName))
+		const userFullName = normalizePersonName(
+			`${account.firstName || ""} ${account.lastName || ""}`
+		);
+
+		if (!userFullName) return false;
+
+		return defense.panelists.some(
+			(panelist) => normalizePersonName(panelist) === userFullName
 		);
 	}
 
@@ -636,17 +673,6 @@ export default function PanelDashboardPage() {
 							</span>
 						</button>
 					</nav>
-
-					{/* Role Information Card */}
-					<div className="mt-8 rounded-2xl border border-white/15 bg-white/10 p-4">
-						<div className="mb-2.5 flex items-center gap-2">
-							<ShieldCheck className="h-4 w-4 text-emerald-300" />
-							<span className="text-xs font-semibold tracking-wide text-white">Official Access</span>
-						</div>
-						<p className="text-xs leading-5 text-indigo-100/80">
-							As a Panel Member, you have direct access to published, approved defense schedules and student documentation across all assigned departments.
-						</p>
-					</div>
 
 					{/* User Profile in Sidebar footer */}
 					<div className="mt-auto border-t border-white/15 pt-5">
@@ -1220,59 +1246,76 @@ export default function PanelDashboardPage() {
 									</p>
 								</div>
 								<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-									{[
-										{
-											name: "Thesis Room A",
-											building: "Administration Building",
-											floor: "3rd Floor, Room 304",
-											capacity: "20 Attendees",
-											equipment: ["Interactive Smart Screen", "Dual HDMI Hub", "Conference Speakerphone", "Air Conditioning"],
-										},
-										{
-											name: "Thesis Room B",
-											building: "Engineering Building",
-											floor: "4th Floor, Room 412",
-											capacity: "18 Attendees",
-											equipment: ["Overhead Projector", "Display Podium", "Wireless Mic System", "Air Conditioning"],
-										},
-										{
-											name: "Conference Room C",
-											building: "Science & Technology Hall",
-											floor: "2nd Floor, Room 208",
-											capacity: "15 Attendees",
-											equipment: ["4K Projector", "HDMI & USB-C Display", "Hi-Fi Audio & Lapel Mics", "Air Conditioning"],
-										},
-									].map((venue) => (
-										<div
-											key={venue.name}
-											className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-white/10 dark:bg-zinc-800"
-										>
-											<div className="flex items-center justify-between">
-												<h4 className="font-bold text-zinc-900 dark:text-zinc-100">{venue.name}</h4>
-												<span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
-													{venue.capacity}
-												</span>
-											</div>
-											<p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-												{venue.building} · {venue.floor}
+									{rooms.length === 0 ? (
+										<div className="col-span-full rounded-xl border border-dashed border-zinc-300 p-8 text-center dark:border-white/15">
+											<Building2 className="mx-auto h-8 w-8 text-zinc-400" />
+											<p className="mt-3 text-sm font-semibold text-zinc-700 dark:text-zinc-300">
+												No room information available
 											</p>
-											<div className="mt-4">
-												<p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-													Equipment Available:
-												</p>
-												<div className="mt-2 flex flex-wrap gap-1">
-													{venue.equipment.map((eq) => (
-														<span
-															key={eq}
-															className="rounded-md bg-white px-2 py-0.5 text-[11px] font-medium text-zinc-700 shadow-2xs dark:bg-zinc-700 dark:text-zinc-200"
-														>
-															✓ {eq}
-														</span>
-													))}
-												</div>
-											</div>
+											<p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+												Room details will appear here once they are retrieved.
+											</p>
 										</div>
-									))}
+									) : (
+										rooms.map((venue: any) => {
+											const roomName =
+												venue.roomName ||
+												venue["room-name"] ||
+												venue.name ||
+												venue.roomId ||
+												"Unnamed Room";
+
+											const equipment = Array.isArray(venue.equipment)
+												? venue.equipment
+												: [];
+
+											return (
+												<div
+													key={venue.roomId || venue.id || roomName}
+													className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-white/10 dark:bg-zinc-800"
+												>
+													<div className="flex items-center justify-between">
+														<h4 className="font-bold text-zinc-900 dark:text-zinc-100">
+															{roomName}
+														</h4>
+
+														{venue.capacity && (
+															<span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+																{venue.capacity}
+															</span>
+														)}
+													</div>
+
+													{(venue.building || venue.floor) && (
+														<p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+															{[venue.building, venue.floor]
+																.filter(Boolean)
+																.join(" · ")}
+														</p>
+													)}
+
+													{equipment.length > 0 && (
+														<div className="mt-4">
+															<p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+																Equipment Available:
+															</p>
+
+															<div className="mt-2 flex flex-wrap gap-1">
+																{equipment.map((eq: string) => (
+																	<span
+																		key={eq}
+																		className="rounded-md bg-white px-2 py-0.5 text-[11px] font-medium text-zinc-700 shadow-2xs dark:bg-zinc-700 dark:text-zinc-200"
+																	>
+																		✓ {eq}
+																	</span>
+																))}
+															</div>
+														</div>
+													)}
+												</div>
+											);
+										})
+									)}
 								</div>
 							</section>
 						)}
