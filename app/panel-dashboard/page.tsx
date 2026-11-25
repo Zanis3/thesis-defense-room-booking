@@ -303,26 +303,18 @@ export default function PanelDashboardPage() {
 		}
 	}
 
-	// Helper to determine if current user is an assigned panelist on a defense
-	function normalizePersonName(name: string): string {
-		return name
-			.replace(/^(Dr\.|Prof\.|Engr\.|Mr\.|Ms\.|Mrs\.)\s+/i, "")
-			.replace(/\s+/g, " ")
-			.trim()
-			.toLowerCase();
+	// Helper to determine if current user is an assigned panelist
+	function normalizeEmail(email: string): string {
+		return email.trim().toLowerCase();
 	}
 
 	function isUserAssignedToDefense(defense: ScheduledDefense): boolean {
-		if (!account) return false;
+		if (!account?.email) return false;
 
-		const userFullName = normalizePersonName(
-			`${account.firstName || ""} ${account.lastName || ""}`
-		);
-
-		if (!userFullName) return false;
+		const userEmail = normalizeEmail(account.email);
 
 		return defense.panelists.some(
-			(panelist) => normalizePersonName(panelist) === userFullName
+			(panelist) => normalizeEmail(panelist) === userEmail
 		);
 	}
 
@@ -1055,7 +1047,7 @@ export default function PanelDashboardPage() {
 											<tr>
 												<th className="px-4 py-3.5 sm:px-6">Date & Time</th>
 												<th className="px-4 py-3.5">Venue & Room</th>
-												<th className="px-4 py-3.5">Thesis Proponents & Title</th>
+												<th className="px-4 py-3.5">Groupe & Thesis Title</th>
 												<th className="px-4 py-3.5">Panel Composition</th>
 												<th className="px-4 py-3.5 text-right sm:px-6">Actions</th>
 											</tr>
@@ -1117,9 +1109,6 @@ export default function PanelDashboardPage() {
 																<div className="space-y-1">
 																	<p className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
 																		{defense.panelists.join(", ")}
-																	</p>
-																	<p className="text-[11px] text-zinc-500">
-																		Adviser: {defense.adviser}
 																	</p>
 																</div>
 															</td>
@@ -1320,54 +1309,12 @@ export default function PanelDashboardPage() {
 								</div>
 							</div>
 
-							{/* Group Proponents */}
-							<div>
-								<div className="flex items-center justify-between">
-									<h4 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-										Thesis Proponents ({selectedDefense.groupNumber})
-									</h4>
-									<span className="text-xs font-medium text-zinc-500">
-										Team: {selectedDefense.groupName}
-									</span>
-								</div>
-								<div className="mt-3 flex flex-wrap gap-2">
-									{selectedDefense.proponents.map((proponent) => (
-										<div
-											key={proponent}
-											className="inline-flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-800 dark:border-white/10 dark:bg-zinc-800 dark:text-zinc-200"
-										>
-											<div className="flex h-5 w-5 items-center justify-center rounded-full bg-indigo-100 text-[10px] font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
-												{getInitials(proponent)}
-											</div>
-											<span>{proponent}</span>
-										</div>
-									))}
-								</div>
-							</div>
-
 							{/* Panel Composition */}
 							<div>
 								<h4 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
 									Defense Examination Panel
 								</h4>
 								<div className="mt-3 space-y-2">
-									{/* Research Adviser */}
-									<div className="flex items-center justify-between rounded-xl border border-zinc-200 bg-white p-3 dark:border-white/10 dark:bg-zinc-800">
-										<div className="flex items-center gap-3">
-											<div className="flex h-8 w-8 items-center justify-center rounded-full bg-violet-100 font-bold text-xs text-violet-700 dark:bg-violet-950 dark:text-violet-300">
-												{getInitials(selectedDefense.adviser)}
-											</div>
-											<div>
-												<p className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
-													{selectedDefense.adviser}
-												</p>
-												<p className="text-[11px] text-zinc-500">Research Adviser</p>
-											</div>
-										</div>
-										<span className="rounded-md bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700 dark:bg-violet-950/50 dark:text-violet-300">
-											Adviser
-										</span>
-									</div>
 
 									{/* Panel Members */}
 									{selectedDefense.panelists.map((panelist, idx) => {
@@ -1392,7 +1339,7 @@ export default function PanelDashboardPage() {
 															{panelist}
 														</p>
 														<p className="text-[11px] text-zinc-500">
-															{idx === 0 ? "Lead Panelist" : "Panel Member"}
+															Panel Member
 														</p>
 													</div>
 												</div>
@@ -1403,7 +1350,7 @@ export default function PanelDashboardPage() {
 														</span>
 													)}
 													<span className="rounded-md bg-zinc-100 px-2 py-0.5 text-[10px] font-semibold text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200">
-														{idx === 0 ? "Chair / Lead" : "Evaluator"}
+														Evaluator
 													</span>
 												</div>
 											</div>
@@ -1411,37 +1358,10 @@ export default function PanelDashboardPage() {
 									})}
 								</div>
 							</div>
-
-							{/* Presentation Agenda & Instructions */}
-							<div className="rounded-2xl border border-zinc-200 bg-zinc-50 p-4 text-xs text-zinc-600 dark:border-white/10 dark:bg-zinc-800/40 dark:text-zinc-300">
-								<p className="font-bold text-zinc-900 dark:text-zinc-100 mb-2 flex items-center gap-1.5">
-									<Info className="h-4 w-4 text-indigo-600" />
-									<span>Defense Agenda & Panel Member Rubric</span>
-								</p>
-								<ul className="list-disc pl-5 space-y-1 text-xs">
-									<li><b>20 mins:</b> Proponents Oral Presentation & Demonstration.</li>
-									<li><b>25 mins:</b> Panelist Q&A, Defense Inquiries & Methodology Examination.</li>
-									<li><b>15 mins:</b> Executive Panel Deliberation and Scoring Sheet Finalization.</li>
-								</ul>
-								{selectedDefense.notes && (
-									<p className="mt-3 rounded-lg bg-white p-2.5 text-[11px] text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
-										<b>Secretary Remarks:</b> {selectedDefense.notes}
-									</p>
-								)}
-							</div>
 						</div>
 
 						{/* Modal Footer */}
 						<div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200 bg-white/95 px-6 py-4 backdrop-blur-md dark:border-white/10 dark:bg-zinc-900/95">
-							<button
-								type="button"
-								onClick={() => exportIcsCalendar(selectedDefense)}
-								className="inline-flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-xs font-semibold text-zinc-800 shadow-xs transition hover:bg-zinc-50 dark:border-white/10 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
-							>
-								<Download className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
-								<span>Export to Calendar (.ics)</span>
-							</button>
-
 							<button
 								type="button"
 								onClick={() => setSelectedDefense(null)}
