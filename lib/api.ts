@@ -15,13 +15,23 @@ export async function getRooms() {
 
 // schedule
 export async function getSchedule() {
-  const response = await fetch(`${API_URL}/schedule`);
+    const response = await fetch(`${API_URL}/schedule`, {
+        method: "GET",
+        credentials: "include",
+        headers: {
+            "Content-Type": "application/json"
+        }
+    });
 
-  if (!response.ok) {
-    throw new Error("Failed to retrieve schedule");
-  }
+    const result = await response.json().catch(() => ({}));
 
-  return response.json();
+    if (!response.ok) {
+        throw new Error(
+            result.message || "Failed to retrieve schedule."
+        );
+    }
+
+    return result;
 }
 
 // group leader: get active panel members
