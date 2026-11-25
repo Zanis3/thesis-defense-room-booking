@@ -23,19 +23,24 @@ interface PanelAccount {
 
 interface Reservation {
     id: string;
-	groupLeaderName: string;
+    groupLeaderName: string;
     groupNumber: string;
     groupName: string;
     groupSection: string;
     defenseDate: string;
-	roomId: string;
+    roomId: string;
     room: string;
     timeSlot: string;
     thesisTitle: string;
     panelists: string[];
-    status: "Pending" | "Approved";
+    status: "Pending" | "Approved" | "Rejected" | "Reschedule Proposed" | "Rescheduled";
     submittedAt: string;
     notes?: string;
+    proposedDate?: string;
+    proposedStartTime?: string;
+    proposedEndTime?: string;
+    proposedRoomId?: string;
+    proposedRoomName?: string;
 }
 
 const timeSlots = [
@@ -72,31 +77,87 @@ function formatDate(dateStr: string) {
 	}
 }
 
-function mapReservationRecord(item: any): Reservation {
-	return {
-		id: item.id || item.reservationId,
-		groupLeaderName: item.groupLeaderName || "",
-		groupNumber: item.groupNumber || "",
-		groupName: item.groupName || "",
-		groupSection: item.section || "",
-		defenseDate: item.defenseDate,
-		roomId: item.roomId || "",
-		room: item.roomName || item.room || item.roomId || "",
-		timeSlot: item.timeSlot || "",
-		thesisTitle: item.thesisTitle || "",
-		panelists: item.panelists || item.panelMembers || [],
-		status: item.status?.toUpperCase() === "APPROVED" ? "Approved" : "Pending",
-		submittedAt: item.submittedAt
-			? new Date(item.submittedAt).toLocaleDateString("en-US", {
-					month: "short",
-					day: "numeric",
-					year: "numeric",
-				})
-			: "Unknown",
-		notes: item.notes,
-	};
+function formatBackendTime(value?: string): string {
+    if (!value) return "";
+
+    const [hourText, minuteText = "00"] = value.split(":");
+    const hour = Number(hourText);
+
+    if (!Number.isFinite(hour)) return value;
+
+    const period = hour >= 12 ? "PM" : "AM";
+    const displayHour = hour % 12 || 12;
+
+    return `${displayHour}:${minuteText} ${period}`;
 }
 
+function formatBackendTimeSlot(start?: string, end?: string): string {
+    if (!start || !end) return "";
+    return `${formatBackendTime(start)} – ${formatBackendTime(end)}`;
+}
+
+function mapReservationRecord(item: any): Reservation {
+    const statusMap: Record<string, Reservation["status"]> = {
+        PENDING: "Pending",
+        APPROVED: "Approved",
+        REJECTED: "Rejected",
+        RESCHEDULE_PROPOSED: "Reschedule Proposed",
+        RESCHEDULED: "Rescheduled",
+    };
+
+    const rawStatus = String(item.status || "PENDING").toUpperCase();
+
+    return {
+        id: item.id || item.reservationId,
+        groupLeaderName: item.groupLeaderName || "",
+        groupNumber: item.groupNumber || "",
+        groupName: item.groupName || "",
+        groupSection: item.section || item.groupSection || "",
+        defenseDate: item.defenseDate || "",
+        roomId: item.roomId || "",
+        room: item.roomName || item.room || item.roomId || "",
+        timeSlot: item.timeSlot || formatBackendTimeSlot(item.startTime, item.endTime),
+        thesisTitle: item.thesisTitle || "",
+        panelists: item.panelists || item.panelMembers || [],
+        status: statusMap[rawStatus] || "Pending",
+        submittedAt: item.submittedAt
+            ? new Date(item.submittedAt).toLocaleDateString("en-US", {
+                    month: "short",
+                    day: "numeric",
+                    year: "numeric",
+                })
+            : "Unknown",
+        notes: item.secretaryFeedback || item.secretaryRemarks || item.notes || "",
+        proposedDate: item.proposedDate || "",
+        proposedStartTime: item.proposedStartTime || "",
+        proposedEndTime: item.proposedEndTime || "",
+        proposedRoomId: item.proposedRoomId || "",
+        proposedRoomName: item.proposedRoomName || item.proposedRoomId || "",
+    };
+}
+
+function StatusBadge({ status }: { status: Reservation["status"] }) {
+    const styles: Record<Reservation["status"], string> = {
+        Pending:
+            "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300",
+        Approved:
+            "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300",
+        Rejected:
+            "border-red-200 bg-red-50 text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300",
+        "Reschedule Proposed":
+            "border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-900/60 dark:bg-violet-950/40 dark:text-violet-300",
+        Rescheduled:
+            "border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-300",
+    };
+
+    return (
+        <span
+            className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold ${styles[status]}`}
+        >
+            {status}
+        </span>
+    );
+}
 
 function getLocalDateString(date = new Date()): string {
 	const year = date.getFullYear();
@@ -168,7 +229,7 @@ export default function UserDashboardPage() {
 
 	// Reservations state
 	const [reservations, setReservations] = useState<Reservation[]>([]);
-	const [filterStatus, setFilterStatus] = useState<"all" | "Pending" | "Approved">("all");
+	const [filterStatus, setFilterStatus] = useState<"all" | Reservation["status"]>("all");
 	const [searchQuery, setSearchQuery] = useState("");
 
 	// Modal State for New/Edit Reservation Form
@@ -586,6 +647,13 @@ export default function UserDashboardPage() {
 
 	const pendingCount = reservations.filter((r) => r.status === "Pending").length;
 	const approvedCount = reservations.filter((r) => r.status === "Approved").length;
+	const rejectedCount = reservations.filter((r) => r.status === "Rejected").length;
+	const rescheduleProposedCount = reservations.filter(
+		(r) => r.status === "Reschedule Proposed"
+	).length;
+	const rescheduledCount = reservations.filter(
+		(r) => r.status === "Rescheduled"
+	).length;
 
 	const filteredReservations = reservations.filter((res) => {
 		if (filterStatus !== "all" && res.status !== filterStatus) return false;
@@ -908,6 +976,41 @@ export default function UserDashboardPage() {
 									>
 										<span>✓</span> Approved ({approvedCount})
 									</button>
+									<button
+										type="button"
+										onClick={() => setFilterStatus("Rejected")}
+										className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+											filterStatus === "Rejected"
+												? "bg-red-600 text-white"
+												: "bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-950/40 dark:text-red-300"
+										}`}
+									>
+										Rejected ({rejectedCount})
+									</button>
+
+									<button
+										type="button"
+										onClick={() => setFilterStatus("Reschedule Proposed")}
+										className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+											filterStatus === "Reschedule Proposed"
+												? "bg-violet-600 text-white"
+												: "bg-violet-50 text-violet-700 hover:bg-violet-100 dark:bg-violet-950/40 dark:text-violet-300"
+										}`}
+									>
+										Reschedule Proposed ({rescheduleProposedCount})
+									</button>
+
+									<button
+										type="button"
+										onClick={() => setFilterStatus("Rescheduled")}
+										className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+											filterStatus === "Rescheduled"
+												? "bg-sky-600 text-white"
+												: "bg-sky-50 text-sky-700 hover:bg-sky-100 dark:bg-sky-950/40 dark:text-sky-300"
+										}`}
+									>
+										Rescheduled ({rescheduledCount})
+									</button>
 								</div>
 							</div>
 
@@ -1015,30 +1118,15 @@ export default function UserDashboardPage() {
 
 														{/* Status Column */}
 														<td className="py-4 px-3">
-															{isPending ? (
-																<div className="space-y-1">
-																	<span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
-																		<span className="relative flex h-2 w-2">
-																			<span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75" />
-																			<span className="relative inline-flex h-2 w-2 rounded-full bg-amber-500" />
-																		</span>
-																		Pending
+															<div className="space-y-1">
+																<StatusBadge status={item.status} />
+
+																{item.notes && item.status !== "Approved" && (
+																	<span className="block text-[10px] font-medium text-indigo-600 dark:text-indigo-400">
+																		Secretary feedback available
 																	</span>
-																	<span className="block text-[10px] font-medium text-amber-600/90 dark:text-amber-400/80">
-																		Not approved · On going
-																	</span>
-																</div>
-															) : (
-																<div className="space-y-1">
-																	<span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300">
-																		<span className="text-[10px] font-bold">✓</span>
-																		Approved
-																	</span>
-																	<span className="block text-[10px] font-medium text-emerald-600/90 dark:text-emerald-400/80">
-																		Confirmed schedule
-																	</span>
-																</div>
-															)}
+																)}
+															</div>
 														</td>
 
 														{/* Actions Column */}
@@ -1460,16 +1548,7 @@ export default function UserDashboardPage() {
 								</p>
 							</div>
 							<div>
-								{viewingReservation.status === "Pending" ? (
-									<span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300">
-										<span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
-										Pending · Ongoing Review
-									</span>
-								) : (
-									<span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300">
-										✓ Approved & Confirmed
-									</span>
-								)}
+								<StatusBadge status={viewingReservation.status} />
 							</div>
 						</div>
 
@@ -1543,22 +1622,80 @@ export default function UserDashboardPage() {
 								</div>
 							</div>
 
-							{/* Status Note Notice */}
-							{viewingReservation.status === "Pending" ? (
-								<div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300">
-									<p className="font-semibold flex items-center gap-1.5">
-										<span className="h-2 w-2 rounded-full bg-amber-500" />
-										Pending Review · Still Ongoing
+							{/* Secretary Feedback */}
+							{viewingReservation.notes && (
+								<div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-4 dark:border-indigo-900/50 dark:bg-indigo-950/30">
+									<p className="text-[11px] font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+										Secretary Feedback
 									</p>
-									<p className="mt-1 text-amber-700/90 dark:text-amber-300/80 leading-relaxed">
-										This reservation is waiting for coordinator confirmation. While it is not approved yet, you can edit the schedule or cancel it using the buttons below.
+									<p className="mt-2 text-sm leading-relaxed text-indigo-900 dark:text-indigo-200">
+										{viewingReservation.notes}
 									</p>
 								</div>
-							) : (
+							)}
+
+							{/* Proposed Reschedule */}
+							{viewingReservation.status === "Reschedule Proposed" && (
+								<div className="rounded-xl border border-violet-200 bg-violet-50/70 p-4 dark:border-violet-900/50 dark:bg-violet-950/30">
+									<p className="text-[11px] font-semibold uppercase tracking-wider text-violet-700 dark:text-violet-300">
+										Proposed Alternative Schedule
+									</p>
+
+									<div className="mt-3 space-y-2 text-sm text-violet-900 dark:text-violet-200">
+										<p>
+											<span className="font-semibold">Date:</span>{" "}
+											{viewingReservation.proposedDate
+												? formatDate(viewingReservation.proposedDate)
+												: "Not provided"}
+										</p>
+
+										<p>
+											<span className="font-semibold">Time:</span>{" "}
+											{formatBackendTimeSlot(
+												viewingReservation.proposedStartTime,
+												viewingReservation.proposedEndTime
+											) || "Not provided"}
+										</p>
+
+										<p>
+											<span className="font-semibold">Room:</span>{" "}
+											{viewingReservation.proposedRoomName || "Not provided"}
+										</p>
+									</div>
+
+									<p className="mt-3 text-xs leading-relaxed text-violet-700 dark:text-violet-300">
+										This is a proposed alternative schedule. Your original reservation
+										remains unchanged until the proposal is accepted.
+									</p>
+								</div>
+							)}
+
+							{/* Rejected Notice */}
+							{viewingReservation.status === "Rejected" && (
+								<div className="rounded-xl border border-red-200 bg-red-50/70 p-3.5 text-xs text-red-800 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">
+									<p className="font-semibold">Reservation Rejected</p>
+									<p className="mt-1 leading-relaxed">
+										The Secretary has rejected this reservation. Review the feedback above for the reason.
+									</p>
+								</div>
+							)}
+
+							{/* Approved Notice */}
+							{viewingReservation.status === "Approved" && (
 								<div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-300">
 									<p className="font-semibold">✓ Confirmed & Approved</p>
-									<p className="mt-1 text-emerald-700/90 dark:text-emerald-300/80 leading-relaxed">
-										This defense reservation has been officially approved. Room access and panelist notifications have been dispatched.
+									<p className="mt-1 leading-relaxed">
+										This defense reservation has been officially approved.
+									</p>
+								</div>
+							)}
+
+							{/* Rescheduled Notice */}
+							{viewingReservation.status === "Rescheduled" && (
+								<div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3.5 text-xs text-sky-800 dark:border-sky-900/50 dark:bg-sky-950/30 dark:text-sky-300">
+									<p className="font-semibold">✓ Reschedule Confirmed</p>
+									<p className="mt-1 leading-relaxed">
+										Your reservation has been rescheduled. The displayed reservation schedule reflects the confirmed schedule.
 									</p>
 								</div>
 							)}
