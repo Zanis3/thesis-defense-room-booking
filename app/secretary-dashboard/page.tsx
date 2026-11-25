@@ -1542,39 +1542,40 @@ export default function SecretaryDashboardPage() {
 						</div>
 
 						{/* Action Buttons in Modal */}
-						<div className="mt-6 flex flex-wrap items-center justify-end gap-2 border-t border-zinc-200 pt-4 dark:border-white/10">
-							{viewingRequest.status !== "Approved" && (
-								<button
-									type="button"
-									onClick={() => handleApproveReservation(viewingRequest)}
-									className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700"
-								>
-									Approve Request
-								</button>
-							)}
+						<div className="mt-6 flex flex-wrap items-center justify-end gap-2 border-t border-zinc-200 pt-4">
 
-							{viewingRequest.status !== "Approved" && viewingRequest.status !== "Rejected" && (
-								<button
-									type="button"
-									onClick={() => openRejectModal(viewingRequest)}
-									className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-rose-700"
-								>
-									Reject Request
-								</button>
-							)}
+							{viewingRequest.status === "Pending" && (
+								<>
+									<button
+										type="button"
+										onClick={() => handleApproveReservation(viewingRequest)}
+										className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700"
+									>
+										Approve Request
+									</button>
 
-							<button
-								type="button"
-								onClick={() => openRescheduleModal(viewingRequest)}
-								className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700"
-							>
-								Reschedule
-							</button>
+									<button
+										type="button"
+										onClick={() => openRejectModal(viewingRequest)}
+										className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-rose-700"
+									>
+										Reject Request
+									</button>
+
+									<button
+										type="button"
+										onClick={() => openRescheduleModal(viewingRequest)}
+										className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700"
+									>
+										Reschedule
+									</button>
+								</>
+							)}
 
 							<button
 								type="button"
 								onClick={() => setViewingRequest(null)}
-								className="rounded-xl border border-zinc-200 bg-white px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-white/10 dark:bg-zinc-800 dark:text-zinc-300"
+								className="rounded-xl border border-zinc-200 bg-white px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50"
 							>
 								Close
 							</button>
