@@ -572,6 +572,39 @@ export default function SecretaryDashboardPage() {
 			return;
 		}
 
+		const now = new Date();
+
+		const manilaParts = new Intl.DateTimeFormat("en-GB", {
+			timeZone: "Asia/Manila",
+			year: "numeric",
+			month: "2-digit",
+			day: "2-digit",
+			hour: "2-digit",
+			minute: "2-digit",
+			hourCycle: "h23"
+		}).formatToParts(now);
+
+		const manilaValues = Object.fromEntries(
+			manilaParts.map(part => [part.type, part.value])
+		);
+
+		const today = `${manilaValues.year}-${manilaValues.month}-${manilaValues.day}`;
+		const currentTime = `${manilaValues.hour}:${manilaValues.minute}`;
+
+		if (
+			rescheduleDate < today ||
+			(rescheduleDate === today && timeRange.startTime <= currentTime)
+		) {
+			await Swal.fire({
+				icon: "error",
+				title: "Invalid Schedule",
+				text: "You cannot propose a date or time that has already passed.",
+				confirmButtonColor: "#4338ca"
+			});
+
+			return;
+		}
+
 		const reason = rescheduleRemarks.trim() ||
 			`Please accept the proposed schedule: ${rescheduleRoom} on ${formatDate(rescheduleDate)} (${rescheduleTimeSlot}).`;
 
@@ -1289,39 +1322,39 @@ export default function SecretaryDashboardPage() {
 																		className="flex items-center justify-end gap-1.5"
 																		onClick={(e) => e.stopPropagation()}
 																	>
-																		{item.status !== "Approved" && (
-																			<button
-																				type="button"
-																				onClick={() => handleApproveReservation(item)}
-																				title="Approve reservation"
-																				className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-300"
-																			>
-																				<Check className="h-3.5 w-3.5" />
-																				<span className="hidden sm:inline">Approve</span>
-																			</button>
-																		)}
+																		{item.status === "Pending" && (
+																			<>
+																				<button
+																					type="button"
+																					onClick={() => handleApproveReservation(item)}
+																					title="Approve reservation"
+																					className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-300"
+																				>
+																					<Check className="h-3.5 w-3.5" />
+																					<span className="hidden sm:inline">Approve</span>
+																				</button>
 
-																		{item.status !== "Approved" && item.status !== "Rejected" && (
-																			<button
-																				type="button"
-																				onClick={() => openRejectModal(item)}
-																				title="Reject reservation"
-																				className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 dark:bg-rose-950/50 dark:text-rose-300"
-																			>
-																				<X className="h-3.5 w-3.5" />
-																				<span className="hidden sm:inline">Reject</span>
-																			</button>
-																		)}
+																				<button
+																					type="button"
+																					onClick={() => openRejectModal(item)}
+																					title="Reject reservation"
+																					className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 dark:bg-rose-950/50 dark:text-rose-300"
+																				>
+																					<X className="h-3.5 w-3.5" />
+																					<span className="hidden sm:inline">Reject</span>
+																				</button>
 
-																		<button
-																			type="button"
-																			onClick={() => openRescheduleModal(item)}
-																			title="Propose / change room or time"
-																			className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:bg-indigo-950/50 dark:text-indigo-300"
-																		>
-																			<CalendarClock className="h-3.5 w-3.5" />
-																			<span className="hidden sm:inline">Reschedule</span>
-																		</button>
+																				<button
+																					type="button"
+																					onClick={() => openRescheduleModal(item)}
+																					title="Propose reschedule"
+																					className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:bg-indigo-950/50 dark:text-indigo-300"
+																				>
+																					<CalendarClock className="h-3.5 w-3.5" />
+																					<span className="hidden sm:inline">Reschedule</span>
+																				</button>
+																			</>
+																		)}
 
 																		<button
 																			type="button"
@@ -1701,6 +1734,7 @@ export default function SecretaryDashboardPage() {
 										required
 										value={rescheduleDate}
 										onChange={(e) => setRescheduleDate(e.target.value)}
+										min={new Date().toLocaleDateString("en-CA")}
 										className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50/50 px-3 text-xs sm:text-sm outline-none focus:border-indigo-600 focus:bg-white dark:border-white/10 dark:bg-zinc-800/50 dark:focus:border-indigo-400"
 									/>
 								</div>
