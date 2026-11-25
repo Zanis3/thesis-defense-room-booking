@@ -6,7 +6,7 @@ import { Search } from "lucide-react";
 import Swal from "sweetalert2";
 import "sweetalert2/dist/sweetalert2.min.css";
 
-import { getCurrentAccount, logoutAccount, getRooms, getPanelMembers, createReservation, getMyReservations, updateReservation, deleteReservation } from "@/lib/api";
+import { getCurrentAccount, logoutAccount, getRooms, getPanelMembers, createReservation, getMyReservations, updateReservation, deleteReservation, respondToReschedule } from "@/lib/api";
 
 interface Panelist {
 	name: string;
@@ -256,6 +256,9 @@ export default function UserDashboardPage() {
 	// Modal State for View Details
 	const [viewingReservation, setViewingReservation] = useState<Reservation | null>(null);
 
+	// reschedule proposal
+	const [isRespondingToProposal, setIsRespondingToProposal] = useState(false);
+	
 	// session
 	const [account, setAccount] = useState<any>(null);
 	const [checkingAuth, setCheckingAuth] = useState(true);
@@ -392,6 +395,65 @@ export default function UserDashboardPage() {
 		return () => window.removeEventListener("keydown", handleKeyDown);
 	}, [isFormModalOpen, viewingReservation]);
 
+	// handler for reschedule proposal
+	async function handleRescheduleResponse(action: "ACCEPT" | "DECLINE") {
+		if (!viewingReservation) return;
+
+		const result = await Swal.fire({
+			title: action === "ACCEPT" ? "Accept Reschedule Proposal?" : "Decline Reschedule Proposal?",
+			text: action === "ACCEPT"
+				? "Your reservation will be moved to the proposed schedule."
+				: "Your original reservation schedule will remain unchanged.",
+			icon: "question",
+			showCancelButton: true,
+			confirmButtonText: action === "ACCEPT" ? "Yes, accept" : "Yes, decline",
+			cancelButtonText: "Cancel",
+			reverseButtons: true,
+		});
+
+		if (!result.isConfirmed) return;
+
+		try {
+			setIsRespondingToProposal(true);
+
+			await respondToReschedule(viewingReservation.id, action);
+
+			const updatedRecords = await getMyReservations();
+			const updatedReservations = updatedRecords.map(mapReservationRecord);
+
+			setReservations(updatedReservations);
+
+			const updatedViewingReservation = updatedReservations.find(
+				(reservation: Reservation) => reservation.id === viewingReservation.id
+			);
+
+			if (updatedViewingReservation) {
+				setViewingReservation(updatedViewingReservation);
+			} else {
+				setViewingReservation(null);
+			}
+
+			await Swal.fire({
+				title: "Success!",
+				text: action === "ACCEPT"
+					? "The proposed schedule has been accepted."
+					: "The proposal has been declined. Your reservation is pending Secretary review again.",
+				icon: "success",
+				confirmButtonText: "OK",
+			});
+		} catch (error) {
+			await Swal.fire({
+				title: "Something went wrong",
+				text: error instanceof Error
+					? error.message
+					: "Failed to process your response.",
+				icon: "error",
+				confirmButtonText: "OK",
+			});
+		} finally {
+			setIsRespondingToProposal(false);
+		}
+	}
 	function openCreateModal() {
 		setFormMode("create");
 		setEditingReservationId(null);
@@ -817,7 +879,7 @@ export default function UserDashboardPage() {
 						<div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
 							<div>
 								<p className="mb-2 text-sm font-medium text-indigo-600 dark:text-indigo-400">
-									LAST MONTH OF THE SEMESTER
+									RESERVE ROOMS FOR YOUR THESIS DEFENSE
 								</p>
 								<h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Good day, {account.firstName}!</h1>
 								<p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
@@ -1667,6 +1729,26 @@ export default function UserDashboardPage() {
 										This is a proposed alternative schedule. Your original reservation
 										remains unchanged until the proposal is accepted.
 									</p>
+
+									<div className="mt-4 flex flex-col gap-2 sm:flex-row">
+										<button
+											type="button"
+											onClick={() => handleRescheduleResponse("ACCEPT")}
+											disabled={isRespondingToProposal}
+											className="flex-1 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+										>
+											{isRespondingToProposal ? "Processing..." : "Accept Proposal"}
+										</button>
+
+										<button
+											type="button"
+											onClick={() => handleRescheduleResponse("DECLINE")}
+											disabled={isRespondingToProposal}
+											className="flex-1 rounded-lg border border-red-300 bg-white px-4 py-2.5 text-sm font-semibold text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-red-900 dark:bg-transparent dark:text-red-300 dark:hover:bg-red-950/30"
+										>
+											{isRespondingToProposal ? "Processing..." : "Decline Proposal"}
+										</button>
+									</div>
 								</div>
 							)}
 

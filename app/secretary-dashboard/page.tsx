@@ -435,7 +435,7 @@ export default function SecretaryDashboardPage() {
 			await Swal.fire({
 				icon: "success",
 				title: "Reservation Approved!",
-				text: `${reservation.groupNumber} has been officially confirmed.`,
+				text: `${reservation.groupLeaderName}'s ${reservation.groupName} has been officially confirmed.`,
 				confirmButtonColor: "#4338ca",
 			});
 		} catch (error) {

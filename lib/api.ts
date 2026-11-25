@@ -235,6 +235,33 @@ export async function getMyReservations() {
   return result.reservations || [];
 }
 
+// group leader: accept or reject proposal
+export async function respondToReschedule(
+    reservationId: string,
+    action: "ACCEPT" | "DECLINE"
+) {
+    const response = await fetch(
+        `${API_URL}/reservations/${encodeURIComponent(reservationId)}/reschedule-response`,
+        {
+            method: "PATCH",
+            credentials: "include",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ action })
+        }
+    );
+
+    const result = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+        throw new Error(
+            result.message || "Failed to respond to the reschedule proposal."
+        );
+    }
+
+    return result;
+}
 
 // fetch stats admin
 export interface AdminDashboardData {
